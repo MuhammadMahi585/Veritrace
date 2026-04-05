@@ -34,9 +34,16 @@ type SentimentCountRow = {
   totalCount: number;
 };
 
+type TrendSentimentRow = {
+  trendName: string;
+  sentiment: string | null;
+  tweetCount: number;
+};
+
 type OverviewFilterOptions = {
   startDate?: string;
   endDate?: string;
+  location?: string;
 };
 
 function formatCompact(n: number) {
@@ -192,9 +199,11 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       const pool = await getSqlPool();
       const startDate = normalizeDateInput(filters?.startDate);
       const endDate = normalizeDateInput(filters?.endDate);
+      const selectedLocation = filters?.location && filters.location !== "all" ? filters.location : null;
 
       const startDateBoundary = startDate ?? null;
       const endDateBoundary = endDate ?? null;
+      const locationBoundary = selectedLocation;
 
       const trendIdColumnResult = await pool.request().query<{ columnName: string }>(`
       SELECT TOP (1)
@@ -215,13 +224,36 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       const trendIdColumn = trendIdColumnResult.recordset[0]?.columnName ?? null;
       const trendIdExpression = trendIdColumn ? `TRY_CAST([${trendIdColumn}] AS bigint)` : "NULL";
 
+      const columnMapResult = await pool.request().query<{ sentimentTweetIdColumn: string | null, trendTweetIdColumn: string | null }>(`
+        SELECT
+          CASE
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'tweet_id') IS NOT NULL THEN 'tweet_id'
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'TweetID') IS NOT NULL THEN 'TweetID'
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'TweetId') IS NOT NULL THEN 'TweetId'
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'tweetid') IS NOT NULL THEN 'tweetid'
+            ELSE NULL
+          END AS sentimentTweetIdColumn,
+          CASE
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'TweetID') IS NOT NULL THEN 'TweetID'
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'tweet_id') IS NOT NULL THEN 'tweet_id'
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'TweetId') IS NOT NULL THEN 'TweetId'
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'tweetid') IS NOT NULL THEN 'tweetid'
+            ELSE NULL
+          END AS trendTweetIdColumn
+      `);
+
+      const columnMap = columnMapResult.recordset[0] ?? { sentimentTweetIdColumn: null, trendTweetIdColumn: null };
+      const canJoin = Boolean(columnMap.sentimentTweetIdColumn && columnMap.trendTweetIdColumn);
+
       const countRequest = pool
         .request()
         .input("startDate", startDateBoundary)
         .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
         .query<CountRow>(`
       WITH parsed AS (
         SELECT
+          UserLocation,
           COALESCE(
             TRY_CONVERT(datetime2, TweetCollectedAt, 126),
             TRY_CONVERT(datetime2, TweetCollectedAt, 120),
@@ -264,16 +296,19 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       FROM parsed
       WHERE (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
         AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+        AND (@location IS NULL OR UserLocation = @location)
     `);
 
       const trendCountsRequest = pool
         .request()
         .input("startDate", startDateBoundary)
         .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
         .query<TrendCountRow>(`
       WITH parsed AS (
         SELECT
           TrendName,
+          UserLocation,
           COALESCE(
             TRY_CONVERT(datetime2, CreatedAt, 126),
             TRY_CONVERT(datetime2, CreatedAt, 120),
@@ -307,6 +342,7 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       FROM parsed
       WHERE (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
         AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+        AND (@location IS NULL OR UserLocation = @location)
       GROUP BY TrendName
       ORDER BY COUNT_BIG(1) DESC
     `);
@@ -315,10 +351,12 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         .request()
         .input("startDate", startDateBoundary)
         .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
         .query<SurgingRow>(`
       WITH parsed AS (
         SELECT
           TrendName,
+          UserLocation,
           ${trendIdExpression} AS trendId,
           COALESCE(
             TRY_CONVERT(datetime2, CreatedAt, 126),
@@ -348,6 +386,7 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
           ${trendIdColumn ? "AND trendId IS NOT NULL" : ""}
           AND (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
           AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+          AND (@location IS NULL OR UserLocation = @location)
       ),
       latest AS (
         SELECT MAX(trendDate) AS latestDate
@@ -367,18 +406,25 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         .request()
         .input("startDate", startDateBoundary)
         .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
         .query<ClusterRow>(`
-      WITH parsed AS (
+      WITH filtered_tweets AS (
+        SELECT [${columnMap.trendTweetIdColumn}] AS tweetId
+        FROM dbo.TwitterTrendTweets_All
+        WHERE (@location IS NULL OR UserLocation = @location)
+      ),
+      parsed AS (
         SELECT
-          COALESCE(NULLIF(cluster_name, ''), 'Unlabeled') AS clusterName,
+          COALESCE(NULLIF(c.cluster_name, ''), 'Unlabeled') AS clusterName,
           COALESCE(
-            TRY_CONVERT(datetime2, created_date, 126),
-            TRY_CONVERT(datetime2, created_date, 120),
-            TRY_CONVERT(datetime2, created_date, 103),
-            TRY_CONVERT(datetime2, created_date, 105),
-            TRY_CAST(created_date AS datetime2)
+            TRY_CONVERT(datetime2, c.created_date, 126),
+            TRY_CONVERT(datetime2, c.created_date, 120),
+            TRY_CONVERT(datetime2, c.created_date, 103),
+            TRY_CONVERT(datetime2, c.created_date, 105),
+            TRY_CAST(c.created_date AS datetime2)
           ) AS parsedCreatedDate
-        FROM dbo.tweet_clustering_results
+        FROM dbo.tweet_clustering_results c
+        ${locationBoundary ? `INNER JOIN filtered_tweets ft ON ft.tweetId = c.[${columnMap.sentimentTweetIdColumn}]` : ""}
       )
       SELECT TOP (8)
         clusterName,
@@ -394,6 +440,7 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         .request()
         .input("startDate", startDateBoundary)
         .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
         .query<LocationRow>(`
       WITH parsed AS (
         SELECT
@@ -433,28 +480,37 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         AND location <> ''
         AND (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
         AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+        AND (@location IS NULL OR location = @location)
       GROUP BY location
       ORDER BY COUNT_BIG(1) DESC
     `);
+
 
       const sentimentRequest = pool
         .request()
         .input("startDate", startDateBoundary)
         .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
         .query<SentimentCountRow>(`
-      WITH parsed AS (
+      WITH filtered_tweets AS (
+        SELECT [${columnMap.trendTweetIdColumn}] AS tweetId
+        FROM dbo.TwitterTrendTweets_All
+        WHERE (@location IS NULL OR UserLocation = @location)
+      ),
+      parsed AS (
         SELECT
-          sentiment,
+          s.sentiment,
           COALESCE(
-            TRY_CONVERT(datetime2, created_date, 126),
-            TRY_CONVERT(datetime2, created_date, 120),
-            TRY_CONVERT(datetime2, created_date, 103),
-            TRY_CONVERT(datetime2, created_date, 105),
-            TRY_CONVERT(datetime2, created_date, 101),
-            TRY_CONVERT(datetime2, created_date, 112),
-            TRY_CAST(created_date AS datetime2)
+            TRY_CONVERT(datetime2, s.created_date, 126),
+            TRY_CONVERT(datetime2, s.created_date, 120),
+            TRY_CONVERT(datetime2, s.created_date, 103),
+            TRY_CONVERT(datetime2, s.created_date, 105),
+            TRY_CONVERT(datetime2, s.created_date, 101),
+            TRY_CONVERT(datetime2, s.created_date, 112),
+            TRY_CAST(s.created_date AS datetime2)
           ) AS parsedCreatedDate
-        FROM dbo.sentiment_analysis_results
+        FROM dbo.sentiment_analysis_results s
+        ${locationBoundary ? `INNER JOIN filtered_tweets ft ON ft.tweetId = s.[${columnMap.sentimentTweetIdColumn}]` : ""}
       )
       SELECT
         sentiment,
@@ -465,6 +521,56 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       GROUP BY sentiment
     `);
 
+      const trendSentimentRequest = canJoin
+        ? pool.request()
+          .input("startDate", startDateBoundary)
+          .input("endDate", endDateBoundary)
+          .input("location", locationBoundary)
+          .query<TrendSentimentRow>(`
+            WITH filtered_trends_raw AS (
+              SELECT
+                TrendName,
+                [${columnMap.trendTweetIdColumn}] AS tweetId,
+                COALESCE(
+                  TRY_CONVERT(datetime2, CreatedAt, 126),
+                  TRY_CONVERT(datetime2, CreatedAt, 120),
+                  TRY_CONVERT(datetime2, CreatedAt, 103),
+                  TRY_CONVERT(datetime2, CreatedAt, 105),
+                  TRY_CONVERT(datetime2, CreatedAt, 101),
+                  TRY_CONVERT(datetime2, CreatedAt, 112),
+                  TRY_CAST(CreatedAt AS datetime2),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 126),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 120),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 103),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 105),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 101),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 112),
+                  TRY_CAST(TweetCollectedAt AS datetime2)
+                ) AS parsedFilterDate
+              FROM dbo.TwitterTrendTweets_All
+              WHERE (@location IS NULL OR UserLocation = @location)
+            ),
+            top_trends AS (
+              SELECT TOP (10) TrendName
+              FROM filtered_trends_raw
+              WHERE (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+                AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+              GROUP BY TrendName
+              ORDER BY COUNT_BIG(1) DESC
+            )
+            SELECT 
+              t.TrendName AS trendName,
+              s.sentiment,
+              COUNT_BIG(1) AS tweetCount
+            FROM filtered_trends_raw t
+            INNER JOIN top_trends tt ON tt.TrendName = t.TrendName
+            INNER JOIN dbo.sentiment_analysis_results s ON s.[${columnMap.sentimentTweetIdColumn}] = t.tweetId
+            WHERE (@startDate IS NULL OR CAST(t.parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+              AND (@endDate IS NULL OR CAST(t.parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+            GROUP BY t.TrendName, s.sentiment
+          `)
+        : Promise.resolve({ recordset: [] as TrendSentimentRow[] });
+
       const [
         countResult,
         trendCountsResult,
@@ -472,6 +578,7 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         clusterResult,
         locationResult,
         sentimentResult,
+        trendSentimentResult,
       ] = await Promise.all([
         countRequest,
         trendCountsRequest,
@@ -479,6 +586,7 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         clusterRequest,
         locationRequest,
         sentimentRequest,
+        trendSentimentRequest,
       ]);
 
     const countRow = countResult.recordset[0] ?? {
@@ -488,20 +596,40 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       maxCreated: null,
     };
 
-    const topTrends: TopTrend[] = trendCountsResult.recordset.map((row) => ({
+    const trendSentimentMap = new Map<string, { positive: number, negative: number, neutral: number }>();
+    trendSentimentResult.recordset.forEach((row: TrendSentimentRow) => {
+      const name = row.trendName;
+      if (!trendSentimentMap.has(name)) {
+        trendSentimentMap.set(name, { positive: 0, negative: 0, neutral: 0 });
+      }
+      const counts = trendSentimentMap.get(name)!;
+      const key = normalizeSentiment(row.sentiment);
+      const count = safeNumber(row.tweetCount);
+
+      if (key === "positive" || key === "verified") {
+        counts.positive += count;
+      } else if (key === "negative" || key === "misinformation" || key === "misinfo") {
+        counts.negative += count;
+      } else {
+        counts.neutral += count;
+      }
+    });
+
+    const topTrends: TopTrend[] = trendCountsResult.recordset.map((row: TrendCountRow) => ({
       name: row.trendName,
       tweets: safeNumber(row.tweetCount),
       level: "verified",
+      sentiment: trendSentimentMap.get(row.trendName) || { positive: 0, negative: 0, neutral: 0 },
     }));
 
-    const surgingTrends = surgingResult.recordset.map((row) => row.trendName).slice(0, 2);
+    const surgingTrends = surgingResult.recordset.map((row: SurgingRow) => row.trendName).slice(0, 2);
 
     while (surgingTrends.length < 2) {
       surgingTrends.push("No trend data");
     }
 
     const sentimentCounts = sentimentResult.recordset.reduce(
-      (acc, row) => {
+      (acc: { positive: number; negative: number; neutral: number }, row: SentimentCountRow) => {
         const key = normalizeSentiment(row.sentiment);
         const count = safeNumber(row.totalCount);
 
@@ -531,33 +659,30 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       ? Math.round((sentimentCounts.positive / directionalSentimentTotal) * 100)
       : 0;
 
-    const ratioData: RatioPoint[] =
-      sentimentCounts.positive > 0 || sentimentCounts.negative > 0
-        ? [
-            {
-              trend: "Overall",
-              positive: sentimentCounts.positive,
-              negative: sentimentCounts.negative,
-            },
-          ]
-        : [];
+    const ratioData: RatioPoint[] = topTrends.map((t) => ({
+      trend: t.name.length > 10 ? t.name.slice(0, 10) + "..." : t.name,
+      positive: t.sentiment.positive,
+      negative: t.sentiment.negative,
+    }));
 
-    const clusterData: ClusterPoint[] = clusterResult.recordset.map((row, index) => {
-      const angle = (index / Math.max(1, clusterResult.recordset.length)) * Math.PI * 2;
+    const clusterData: ClusterPoint[] = clusterResult.recordset.map((row: ClusterRow, index: number) => {
+      const total = clusterResult.recordset.length;
+      const angle = (index / Math.max(1, total)) * Math.PI * 2;
+      const radius = 30; 
       return {
         name: row.clusterName,
         z: safeNumber(row.tweetCount),
-        x: Math.round(50 + Math.cos(angle) * 28),
-        y: Math.round(50 + Math.sin(angle) * 28),
+        x: 50 + Math.cos(angle) * radius,
+        y: 50 + Math.sin(angle) * radius,
       };
     });
 
     const maxLocationCount = Math.max(
       0,
-      ...locationResult.recordset.map((row) => safeNumber(row.tweetCount)),
+      ...locationResult.recordset.map((row: LocationRow) => safeNumber(row.tweetCount)),
     );
 
-    const heatMapData: HeatMapPoint[] = locationResult.recordset.map((row) => {
+    const heatMapData: HeatMapPoint[] = locationResult.recordset.map((row: LocationRow) => {
       const tweets = safeNumber(row.tweetCount);
       return {
         location: row.location,
@@ -580,6 +705,7 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         accuracyScore,
         dataWarning: null,
       };
+
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown SQL dashboard error";
       return fallbackOverviewData(`Dashboard data fallback enabled: ${message}`);

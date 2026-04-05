@@ -7,6 +7,7 @@ type DashboardPageProps = {
   searchParams?: Promise<{
     startDate?: string;
     endDate?: string;
+    location?: string;
   }>;
 };
 
@@ -23,6 +24,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   
   const selectedStartDate = resolvedSearchParams.startDate ?? defaultStartDate;
   const selectedEndDate = resolvedSearchParams.endDate ?? defaultEndDate;
+  const selectedLocation = resolvedSearchParams.location ?? "all";
 
   if (!session) {
     redirect("/");
@@ -31,6 +33,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const overviewData = await getDashboardOverviewData({
     startDate: selectedStartDate,
     endDate: selectedEndDate,
+    location: selectedLocation,
   });
 
   return (
@@ -38,6 +41,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       overviewData={overviewData}
       selectedStartDate={selectedStartDate}
       selectedEndDate={selectedEndDate}
+      selectedLocation={selectedLocation}
     />
   );
 }

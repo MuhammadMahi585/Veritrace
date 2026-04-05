@@ -1,7 +1,7 @@
 "use client";
 
-import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
-import type { ComponentType } from "react";
+import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
+import { type ComponentType, useState, useEffect } from "react";
 import type { HeatMapPoint } from "@/lib/dashboard-types";
 
 const MapContainerAny = MapContainer as unknown as ComponentType<any>;
@@ -110,8 +110,73 @@ function formatCompact(n: number) {
   return String(n);
 }
 
+function MapContent({ 
+  plottedPoints, 
+  maxTweets 
+}: { 
+  plottedPoints: (HeatMapPoint & { lat: number; lng: number })[];
+  maxTweets: number;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (map) {
+      map.scrollWheelZoom.enable();
+      
+      // Force the map to capture wheel events and prevent page scrolling
+      const container = map.getContainer();
+      const handleWheel = (e: WheelEvent) => {
+        // Only stop propagation if we are zooming or intended to zoom
+        e.stopPropagation();
+      };
+
+      container.addEventListener('wheel', handleWheel, { passive: false });
+      
+      return () => {
+        container.removeEventListener('wheel', handleWheel);
+      };
+    }
+  }, [map]);
+
+  return (
+    <>
+      <TileLayerAny
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+
+      {plottedPoints.map((point) => (
+        <CircleMarkerAny
+          key={`${point.location}-${point.lat}-${point.lng}`}
+          center={[point.lat, point.lng]}
+          radius={getRadius(point.tweets, maxTweets)}
+          pathOptions={{
+            color: "#ffffff",
+            weight: 1,
+            fillColor: getLevelColor(point.level),
+            fillOpacity: 0.75,
+          }}
+        >
+          <PopupAny>
+            <div className="text-sm">
+              <p className="font-semibold">{point.location}</p>
+              <p>{formatCompact(point.tweets)} tweets</p>
+              <p className="capitalize">{point.level} intensity</p>
+            </div>
+          </PopupAny>
+        </CircleMarkerAny>
+      ))}
+    </>
+  );
+}
+
 export function OverviewLocationMap({ points }: Props) {
+  const [mounted, setMounted] = useState(false);
   const worldBounds: [[number, number], [number, number]] = [[-55, -170], [75, 170]];
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const plottedPoints = points
     .map((point) => {
@@ -130,39 +195,25 @@ export function OverviewLocationMap({ points }: Props) {
   const maxTweets = Math.max(0, ...plottedPoints.map((point) => point.tweets));
   const unresolvedCount = Math.max(0, points.length - plottedPoints.length);
 
+  // Use a stable key that doesn't change on content re-renders but is unique for initial mount
+  const mapKey = "location-map-stable";
+
+  if (!mounted) {
+    return (
+      <div className="h-[320px] w-full animate-pulse rounded-xl bg-slate-100" />
+    );
+  }
+
   return (
     <div>
-      <div className="h-[320px] w-full overflow-hidden rounded-xl border border-slate-200">
+      <div id="overview-map-container" className="h-[320px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
         <MapContainerAny
+          key={mapKey}
           bounds={worldBounds}
           style={{ height: "100%", width: "100%" }}
+          scrollWheelZoom={true}
         >
-          <TileLayerAny
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-
-          {plottedPoints.map((point) => (
-            <CircleMarkerAny
-              key={`${point.location}-${point.lat}-${point.lng}`}
-              center={[point.lat, point.lng]}
-              radius={getRadius(point.tweets, maxTweets)}
-              pathOptions={{
-                color: "#ffffff",
-                weight: 1,
-                fillColor: getLevelColor(point.level),
-                fillOpacity: 0.75,
-              }}
-            >
-              <PopupAny>
-                <div className="text-sm">
-                  <p className="font-semibold">{point.location}</p>
-                  <p>{formatCompact(point.tweets)} tweets</p>
-                  <p className="capitalize">{point.level} intensity</p>
-                </div>
-              </PopupAny>
-            </CircleMarkerAny>
-          ))}
+          <MapContent plottedPoints={plottedPoints} maxTweets={maxTweets} />
         </MapContainerAny>
       </div>
 

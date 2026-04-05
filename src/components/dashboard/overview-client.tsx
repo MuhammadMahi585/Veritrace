@@ -38,6 +38,7 @@ type Props = {
   overviewData: OverviewData;
   selectedStartDate: string;
   selectedEndDate: string;
+  selectedLocation: string;
 };
 
 const FaceNeutralIcon = ({ className, title }: { className?: string; title?: string }) => (
@@ -75,13 +76,13 @@ function formatCompact(n: number) {
   return String(n);
 }
 
-export function DashboardOverviewClient({ overviewData, selectedStartDate, selectedEndDate }: Props) {
+export function DashboardOverviewClient({ overviewData, selectedStartDate, selectedEndDate, selectedLocation }: Props) {
   const [loadingLogout, setLoadingLogout] = useState(false);
   const [startDate, setStartDate] = useState(selectedStartDate);
   const [endDate, setEndDate] = useState(selectedEndDate);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedSentiment, setSelectedSentiment] = useState<string>("all");
-  const [selectedLocation, setSelectedLocation] = useState<string>("all");
+  const [currentLocation, setCurrentLocation] = useState<string>(selectedLocation);
   const [showGeoDropdown, setShowGeoDropdown] = useState(false);
   const [dateFilterError, setDateFilterError] = useState("");
   const router = useRouter();
@@ -114,6 +115,28 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
     }
     if (endDate) {
       query.set("endDate", endDate);
+    }
+    if (currentLocation && currentLocation !== "all") {
+      query.set("location", currentLocation);
+    }
+    const queryString = query.toString();
+    router.push(queryString ? `/dashboard?${queryString}` : "/dashboard");
+    router.refresh();
+  };
+
+  const updateLocationFilter = (loc: string) => {
+    setCurrentLocation(loc);
+    setShowGeoDropdown(false);
+    
+    const query = new URLSearchParams();
+    if (startDate) {
+      query.set("startDate", startDate);
+    }
+    if (endDate) {
+      query.set("endDate", endDate);
+    }
+    if (loc && loc !== "all") {
+      query.set("location", loc);
     }
     const queryString = query.toString();
     router.push(queryString ? `/dashboard?${queryString}` : "/dashboard");
@@ -215,7 +238,7 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
                     <button 
                       onClick={() => setShowGeoDropdown(!showGeoDropdown)}
                       className={`rounded-full border p-2 shadow-sm transition ${
-                        selectedLocation !== "all" 
+                        currentLocation !== "all" 
                           ? "border-emerald-500 bg-emerald-50 text-emerald-600" 
                           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800"
                       }`}
@@ -226,16 +249,16 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
                       <div className="absolute left-0 mt-2 z-[60] w-48 rounded-xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-black ring-opacity-5">
                         <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Available Locations</p>
                         <button 
-                          onClick={() => { setSelectedLocation("all"); setShowGeoDropdown(false); }}
-                          className={`flex w-full items-center px-3 py-2 text-sm rounded-lg ${selectedLocation === "all" ? "bg-slate-100 font-medium" : "text-slate-700 hover:bg-slate-50"}`}
+                          onClick={() => updateLocationFilter("all")}
+                          className={`flex w-full items-center px-3 py-2 text-sm rounded-lg ${currentLocation === "all" ? "bg-slate-100 font-medium" : "text-slate-700 hover:bg-slate-50"}`}
                         >
                           All Locations
                         </button>
                         {topCountries.map(loc => (
                           <button 
                             key={loc}
-                            onClick={() => { setSelectedLocation(loc); setShowGeoDropdown(false); }}
-                            className={`flex w-full items-center px-3 py-2 text-sm rounded-lg ${selectedLocation === loc ? "bg-emerald-50 text-emerald-700 font-medium" : "text-slate-700 hover:bg-slate-50"}`}
+                            onClick={() => updateLocationFilter(loc)}
+                            className={`flex w-full items-center px-3 py-2 text-sm rounded-lg ${currentLocation === loc ? "bg-emerald-50 text-emerald-700 font-medium" : "text-slate-700 hover:bg-slate-50"}`}
                           >
                             {loc}
                           </button>
@@ -333,10 +356,10 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
               </button>
             </article>
 
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
+            <article className="rounded-2xl flex flex-col justify-between border border-slate-200 bg-white p-5 xl:col-span-4">
               <p className="text-3xl font-semibold text-slate-800">Total Tweets</p>
-              <p className="mt-4 font-[var(--font-space-grotesk)] text-5xl font-semibold text-black sm:text-7xl">{displayTotalTweetsLabel}</p>
-              <p className="mt-2 text-sm text-slate-500">Across tracked trends and monitored phrases</p>
+              <p className="mt-4 font-[var(--font-space-grotesk)] text-5xl font-bold text-center text-black sm:text-8xl">{displayTotalTweetsLabel}</p>
+              <p className="mt-2 ml-auto text-sm text-slate-500">Across tracked trends and monitored phrases</p>
             </article>
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
@@ -346,29 +369,43 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
                   {selectedSentiment === "all" ? "Total" : selectedSentiment.charAt(0).toUpperCase() + selectedSentiment.slice(1)}
                 </span>
               </div>
-              <SentimentDonutChart data={displaySentimentData} />
-              <div className="mt-2 grid grid-cols-3 gap-2 text-xs text-slate-700">
-                {overviewData.sentimentData.map((item) => (
-                  <p key={item.name}><span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} /> {formatCompact(item.value)}</p>
-                ))}
-              </div>
+              <SentimentDonutChart 
+                data={displaySentimentData} 
+                centerLabel={selectedSentiment === "all" ? "Total" : selectedSentiment}
+                centerValue={displayTotalTweetsLabel}
+              />
             </article>
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
               <div className="mb-4 flex items-center justify-between">
                 <p className="text-2xl font-semibold text-slate-800">Top Trends</p>
-                <button className="rounded-full border border-slate-300 p-2 text-slate-500">
+                {/* <button className="rounded-full border border-slate-300 p-2 text-slate-500">
                   <ArrowDownTrayIcon className="h-4 w-4" />
-                </button>
+                </button> */}
               </div>
-              <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
+              <div className="max-h-[360px] space-y-1 overflow-y-auto no-scrollbar pr-1">
                 {filteredTrends.map((trend) => (
                   <div key={trend.name} className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 transition hover:bg-slate-50">
                     <div>
-                      <p className="text-sm font-semibold text-slate-800">{trend.name}</p>
+                      <p className="text-lg font-semibold text-slate-800">{trend.name}</p>
                       <p className="text-xs text-slate-500">{formatCompact(trend.tweets)} Tweets</p>
                     </div>
-                    <span className={`h-3 w-3 rounded-full ${levelColor[trend.level]}`} />
+                    {trend.sentiment && (trend.sentiment.positive > 0 || trend.sentiment.negative > 0 || trend.sentiment.neutral > 0) ? (
+                      <div className="flex items-center animate-in fade-in zoom-in duration-500">
+                        {(() => {
+                          const { positive, negative, neutral } = trend.sentiment;
+                          if (positive > negative && positive > neutral) {
+                            return <FaceSmileIcon className="h-6 w-6 text-emerald-500" title={`Dominant: Positive (P:${positive}, N:${negative}, Neu:${neutral})`} />;
+                          }
+                          if (negative > positive && negative > neutral) {
+                            return <FaceFrownIcon className="h-6 w-6 text-red-500" title={`Dominant: Negative (P:${positive}, N:${negative}, Neu:${neutral})`} />;
+                          }
+                          return <FaceNeutralIcon className="h-6 w-6 text-slate-400" title={`Dominant: Neutral (P:${positive}, N:${negative}, Neu:${neutral})`} />;
+                        })()}
+                      </div>
+                    ) : (
+                      <span className={`h-3 w-3 rounded-full ${levelColor[trend.level]}`} title={`${trend.level.charAt(0).toUpperCase() + trend.level.slice(1)} Risk`} />
+                    )}
                   </div>
                 ))}
                 {filteredTrends.length === 0 && (
@@ -389,7 +426,9 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
               <p className="text-2xl font-semibold text-slate-800">Topic Clusters</p>
-              <TopicClusterChart data={overviewData.clusterData} />
+              <div className="flex h-full items-center justify-center">
+                <TopicClusterChart data={overviewData.clusterData} />
+              </div>
             </article>
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-8">
@@ -400,24 +439,48 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
               <p className="mt-3 text-xs text-slate-500">Interactive map from user locations using OpenStreetMap tiles.</p>
             </article>
 
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-2">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium uppercase tracking-[0.2em] text-slate-500">Signal</p>
-                  <p className="mt-1 text-xs text-slate-500">Positive to negative sentiment ratio</p>
+            <aside className="flex flex-col gap-3 xl:col-span-4 h-full">
+              {/* Accuracy/Signal Card */}
+              <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col items-center justify-between flex-1 group">
+                <div className="flex w-full items-start justify-between">
+                  <p className="text-xl font-black uppercase tracking-widest text-slate-400">Signal Ratio</p>
+                  <span className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-black tracking-widest text-emerald-600 uppercase">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Live
+                  </span>
                 </div>
-                <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-700">Live</span>
-              </div>
-              <AccuracyGauge score={displayAccuracyScore} />
-              <p className="mt-1 text-sm font-medium text-slate-700">Current signal: {displayAccuracyScore}% positive</p>
-            </article>
+                
+                <div className="flex-1 w-full flex items-center justify-center overflow-visible min-h-[140px]">
+                  <AccuracyGauge score={displayAccuracyScore} />
+                </div>
+              </article>
 
-            <article className="rounded-2xl bg-gradient-to-br from-[#2f7f76] to-[#24645e] p-5 text-white xl:col-span-2">
-              <p className="text-sm uppercase tracking-[0.2em] text-emerald-100/90">Data Freshness</p>
-              <p className="mt-2 text-xl font-semibold">Last Data Scrape</p>
-              <p className="mt-4 font-[var(--font-space-grotesk)] text-2xl">{overviewData.lastScrapeLabel}</p>
-              <p className="mt-2 text-xs text-emerald-50/90">Source: live ingestion pipeline</p>
-            </article>
+              {/* Data Freshness Card */}
+              <article className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 text-white shadow-xl border border-slate-700 flex-1 flex flex-col justify-between">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400/80">Freshness</p>
+                  <h3 className="mt-1 text-lg font-extrabold tracking-tight">System Status</h3>
+                </div>
+                
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 border border-emerald-500/30">
+                    <ClockIcon className="h-5 w-5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-1 text-xs">Last Scrape</p>
+                    <p className="font-[var(--font-space-grotesk)] text-xl font-black text-white leading-tight">
+                      {overviewData.lastScrapeLabel}
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="mt-2 border-t border-slate-700/50 pt-2">
+                  <p className="text-[9px] font-medium text-slate-500 italic">
+                    Source: <span className="text-emerald-400 font-bold">VeriTrace Core</span>
+                  </p>
+                </div>
+              </article>
+            </aside>
       </div>
     </>
   );
