@@ -20,8 +20,11 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "VeriTrace Admin",
+  title: "VeriTrace",
   description: "VeriTrace intelligence platform admin login",
+  icons: {
+    icon: "/icon.png",
+  },
 };
 
 export default function RootLayout({

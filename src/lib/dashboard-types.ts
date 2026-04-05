@@ -17,10 +17,18 @@ export type ClusterPoint = {
   name: string;
 };
 
+export type TopTrendSentiment = {
+  positive: number;
+  negative: number;
+  neutral: number;
+};
+
 export type TopTrend = {
   name: string;
   tweets: number;
   level: "verified" | "neutral" | "high";
+  sentiment: TopTrendSentiment;
+  location?: string;
 };
 
 export type HeatMapPoint = {

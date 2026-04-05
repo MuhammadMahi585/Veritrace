@@ -23,14 +23,11 @@ import {
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { DashboardSidebar, DashboardMobileNav } from "@/components/dashboard/dashboard-sidebar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SearchPageData } from "@/lib/dashboard-search-data";
 
 type Props = {
-  fullName: string;
-  role: string;
   searchData: SearchPageData;
 };
 
@@ -46,7 +43,7 @@ function formatCompact(n: number) {
   return String(n);
 }
 
-export function DashboardSearchClient({ fullName, role, searchData }: Props) {
+export function DashboardSearchClient({ searchData }: Props) {
   const router = useRouter();
   const [chartsReady, setChartsReady] = useState(false);
 
@@ -163,22 +160,14 @@ export function DashboardSearchClient({ fullName, role, searchData }: Props) {
   };
 
   return (
-    <main className="min-h-dvh bg-[#232427] p-0 sm:p-2">
-      <section className="mx-auto flex min-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none bg-[#f1f2f4] lg:flex-row lg:h-[calc(100dvh-16px)] sm:min-h-[calc(100dvh-16px)] sm:rounded-2xl">
-        <DashboardSidebar fullName={fullName} role={role} />
+    <>
+      {searchData.warning ? (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {searchData.warning}
+        </div>
+      ) : null}
 
-        <section className="w-full p-3 sm:p-4 lg:p-6 overflow-y-auto">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm lg:hidden">
-            <DashboardMobileNav role={role} />
-          </div>
-
-          {searchData.warning ? (
-            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {searchData.warning}
-            </div>
-          ) : null}
-
-          <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
+      <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
             <h2 className="font-[var(--font-space-grotesk)] text-2xl font-semibold text-slate-900 sm:text-3xl">User Intelligence Search</h2>
             <p className="text-sm text-slate-500">Find account details, tweet feed, and activity analytics</p>
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-6">
@@ -447,8 +436,6 @@ export function DashboardSearchClient({ fullName, role, searchData }: Props) {
                 : "Enter a user handle and click Apply to load account details, graphs, and tweet feed."}
             </article>
           )}
-        </section>
-      </section>
-    </main>
+    </>
   );
 }

@@ -9,6 +9,7 @@ export interface User {
   name: string;
   email: string;
   role: string;
+  mobileNavStyle?: "hamburger" | "horizontal";
 }
 
 interface AuthState {
@@ -84,6 +85,11 @@ export const authSlice = createSlice({
       state.user = null;
       state.error = null;
     },
+    updateMobileNavStyle: (state, action) => {
+      if (state.user) {
+        state.user.mobileNavStyle = action.payload;
+      }
+    },
   },
   extraReducers: (builder) => {
     // --- Login ---
@@ -135,5 +141,5 @@ export const authSlice = createSlice({
   },
 });
 
-export const { clearError, forceLogout } = authSlice.actions;
+export const { clearError, forceLogout, updateMobileNavStyle } = authSlice.actions;
 export default authSlice.reducer;

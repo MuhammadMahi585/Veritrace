@@ -25,14 +25,11 @@ import {
   ChartPieIcon,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { DashboardSidebar, DashboardMobileNav } from "@/components/dashboard/dashboard-sidebar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SentimentPageData } from "@/lib/dashboard-sentiment-data";
 
 type Props = {
-  fullName: string;
-  role: string;
   sentimentData: SentimentPageData;
 };
 
@@ -46,7 +43,7 @@ function formatCompact(n: number) {
   return String(n);
 }
 
-export function DashboardSentimentClient({ fullName, role, sentimentData }: Props) {
+export function DashboardSentimentClient({ sentimentData }: Props) {
   const router = useRouter();
   const [chartsReady, setChartsReady] = useState(false);
   const [startDate, setStartDate] = useState(sentimentData.selectedStartDate);
@@ -103,22 +100,14 @@ export function DashboardSentimentClient({ fullName, role, sentimentData }: Prop
     .slice(0, 6);
 
   return (
-    <main className="min-h-dvh bg-[#232427] p-0 sm:p-2">
-      <section className="mx-auto flex min-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none bg-[#f1f2f4] lg:flex-row lg:h-[calc(100dvh-16px)] sm:min-h-[calc(100dvh-16px)] sm:rounded-2xl">
-        <DashboardSidebar fullName={fullName} role={role} />
+    <>
+      {sentimentData.warning ? (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {sentimentData.warning}
+        </div>
+      ) : null}
 
-        <section className="w-full p-3 sm:p-4 lg:p-6 overflow-y-auto">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm lg:hidden">
-            <DashboardMobileNav role={role} />
-          </div>
-
-          {sentimentData.warning ? (
-            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {sentimentData.warning}
-            </div>
-          ) : null}
-
-          <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
+      <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
             <h2 className="font-[var(--font-space-grotesk)] text-2xl font-semibold text-slate-900 sm:text-3xl">Sentiment Intelligence</h2>
             <p className="text-sm text-slate-500">Combined report: sentiment analysis results with cluster mapping</p>
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
@@ -320,8 +309,6 @@ export function DashboardSentimentClient({ fullName, role, sentimentData }: Prop
               </div>
             </article>
           </div>
-        </section>
-      </section>
-    </main>
+    </>
   );
 }
