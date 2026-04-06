@@ -2,6 +2,11 @@ import mongoose, { Schema, Document, Model } from "mongoose";
 
 export interface IProfile extends Document {
   user: mongoose.Types.ObjectId;
+  pfpUrl: string;
+  bio: string;
+  birthdate?: Date;
+  organisation: string;
+  address: string;
   mobileNavStyle?: "hamburger" | "horizontal";
   createdAt: Date;
   updatedAt: Date;
