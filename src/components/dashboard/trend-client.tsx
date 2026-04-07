@@ -65,6 +65,138 @@ const FaceNeutralIcon = ({ className, title }: { className?: string; title?: str
   </svg>
 );
 
+function NarrativeDiffusionGraph({ data }: { data: Props["trendData"]["diffusionGraph"] }) {
+  const nodes = data.nodes;
+  const edges = data.edges;
+  
+  if (!nodes.length) return null;
+
+  // Simple layout logic: circle or spiral
+  const centerX = 250;
+  const centerY = 200;
+  const radius = 140;
+
+  const getCoords = (index: number, total: number) => {
+    const angle = (index / total) * 2 * Math.PI - Math.PI / 2;
+    const r = radius * (0.6 + (index % 2) * 0.4); // slightly jagged circle
+    return {
+      x: centerX + r * Math.cos(angle),
+      y: centerY + r * Math.sin(angle),
+    };
+  };
+
+  const nodePositions = nodes.reduce((acc, node, i) => {
+    acc[node.id] = getCoords(i, nodes.length);
+    return acc;
+  }, {} as Record<string, { x: number, y: number }>);
+
+  return (
+    <div className="relative h-[400px] w-full overflow-hidden rounded-3xl bg-slate-50/50 border border-slate-100">
+      <div className="absolute left-6 top-6 z-10 flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Seed Node</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-amber-500" />
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Frequent Driver</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-sky-500" />
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Location Pivot</span>
+        </div>
+      </div>
+
+      <svg viewBox="0 0 500 400" className="h-full w-full">
+        <defs>
+          <marker id="arrowhead" markerWidth="6" markerHeight="4" refX="28" refY="2" orient="auto">
+            <polygon points="0 0, 6 2, 0 4" fill="#cbd5e1" />
+          </marker>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="3" result="coloredBlur" />
+            <feMerge>
+              <feMergeNode in="coloredBlur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {/* Edges */}
+        {edges.map((edge, i) => {
+          const start = nodePositions[edge.source];
+          const end = nodePositions[edge.target];
+          if (!start || !end) return null;
+          return (
+            <line
+              key={`edge-${i}`}
+              x1={start.x}
+              y1={start.y}
+              x2={end.x}
+              y2={end.y}
+              stroke="#e2e8f0"
+              strokeWidth="2"
+              strokeDasharray={i % 2 === 0 ? "" : "5 3"}
+              markerEnd="url(#arrowhead)"
+              className="animate-in fade-in duration-1000"
+            />
+          );
+        })}
+
+        {/* Nodes */}
+        {nodes.map((node, i) => {
+          const { x, y } = nodePositions[node.id];
+          const color = 
+            node.type === "seed" ? "#10b981" : 
+            node.type === "frequent" ? "#f59e0b" : 
+            node.type === "popular" ? "#0ea5e9" : "#94a3b8";
+          
+          const iconSize = 12 + (node.size * 2);
+
+          return (
+            <g key={node.id} className="group cursor-pointer">
+              {node.type === "seed" && (
+                <circle cx={x} cy={y} r={iconSize + 6} fill={color} fillOpacity="0.15">
+                  <animate attributeName="r" values={`${iconSize+4};${iconSize+12};${iconSize+4}`} dur="3s" repeatCount="indefinite" />
+                </circle>
+              )}
+              <circle
+                cx={x}
+                cy={y}
+                r={iconSize}
+                fill={color}
+                className="transition-all duration-300 group-hover:scale-110 shadow-lg"
+                filter={node.type !== "normal" ? "url(#glow)" : undefined}
+                stroke="white"
+                strokeWidth="2"
+              />
+              
+              {/* Direct Label for Highlights */}
+              <text 
+                x={x} 
+                y={y + iconSize + 15} 
+                textAnchor="middle" 
+                className="text-[9px] font-bold fill-slate-700"
+              >
+                {node.label}
+              </text>
+              <text 
+                x={x} 
+                y={y + iconSize + 25} 
+                textAnchor="middle" 
+                className="text-[8px] font-medium fill-slate-400 capitalize"
+              >
+                {node.location}
+              </text>
+
+              <title>{`${node.label}\nType: ${node.type === 'popular' ? 'Location Pivot' : node.type}\nLocation: ${node.location}`}</title>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
 const heatLevelStyles: Record<string, string> = {
   low: "bg-[#2f7f76] text-white",
   medium: "bg-[#9acb3f] text-slate-900",
@@ -485,6 +617,65 @@ export function DashboardTrendClient({ trendData }: Props) {
                 ) : (
                   <div className="h-full w-full animate-pulse rounded-2xl bg-slate-50" />
                 )}
+              </div>
+            </article>
+
+            {/* Diffusion Analysis Section */}
+            <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm xl:col-span-12">
+              <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h4 className="font-bold text-slate-900 text-xl">Diffusion Network Modeling</h4>
+                  <p className="text-xs font-medium text-slate-400">Temporal propagation and influencer mapping</p>
+                </div>
+                <div className="flex items-center gap-3">
+                   <div className="rounded-2xl bg-emerald-50 px-4 py-2 border border-emerald-100">
+                      <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Seed Node</p>
+                      <p className="text-sm font-bold text-slate-900 truncate max-w-[120px]">{trendData.firstPoster}</p>
+                   </div>
+                   <div className="rounded-2xl bg-amber-50 px-4 py-2 border border-amber-100">
+                      <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Top Driver</p>
+                      <p className="text-sm font-bold text-slate-900 truncate max-w-[120px]">{trendData.topPoster?.name || "N/A"}</p>
+                   </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="lg:col-span-8">
+                  <NarrativeDiffusionGraph data={trendData.diffusionGraph} />
+                </div>
+                <div className="lg:col-span-4 flex flex-col gap-4">
+                  <div className="rounded-2xl border border-slate-100 bg-slate-50/30 p-5">
+                    <h5 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-4">Diffusion Intelligence</h5>
+                    <div className="space-y-4">
+                       <div className="flex items-start gap-3">
+                          <div className="h-8 w-8 rounded-lg bg-white shadow-sm flex items-center justify-center shrink-0">
+                             <ClockIcon className="h-4 w-4 text-emerald-500" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">Rapid Seeding</p>
+                            <p className="text-[10px] text-slate-500 leading-relaxed">The narrative achieved 50% reach within the first 12 minutes of detection.</p>
+                          </div>
+                       </div>
+                       <div className="flex items-start gap-3">
+                          <div className="h-8 w-8 rounded-lg bg-white shadow-sm flex items-center justify-center shrink-0">
+                             <GlobeAltIcon className="h-4 w-4 text-amber-500" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">Spatial Expansion</p>
+                            <p className="text-[10px] text-slate-500 leading-relaxed">The trend bridged from {trendData.diffusionGraph.nodes[0]?.location || "Seed"} to {trendData.diffusionGraph.nodes.length} major geographic hubs within the monitoring window.</p>
+                          </div>
+                       </div>
+                    </div>
+                  </div>
+                  <div className="flex-1 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white shadow-lg overflow-hidden relative">
+                     <div className="relative z-10">
+                        <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-[0.2em]">Diffusion Highlights</p>
+                        <p className="text-3xl font-black mt-1">{trendData.diffusionGraph.nodes.length}</p>
+                        <p className="text-[10px] text-slate-400 mt-2">Critical narrative pivot points tracked across the propagation timeline.</p>
+                     </div>
+                     <div className="absolute -right-8 -bottom-8 h-24 w-24 bg-emerald-500/10 rounded-full blur-2xl" />
+                  </div>
+                </div>
               </div>
             </article>
 

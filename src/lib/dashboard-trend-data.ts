@@ -79,6 +79,21 @@ type TrendFilterOptions = {
   trendName?: string;
 };
 
+export type DiffusionGraphNode = {
+  id: string;
+  label: string;
+  type: "seed" | "frequent" | "popular" | "normal";
+  location: string;
+  time: string;
+  sequence: number;
+  size: number;
+};
+
+export type DiffusionGraphEdge = {
+  source: string;
+  target: string;
+};
+
 export type TrendPageData = {
   totalTweets: number;
   trendCount: number;
@@ -90,6 +105,10 @@ export type TrendPageData = {
   dailyVolume: DailyVolumePoint[];
   posterTree: PosterTreeNode[];
   posterTimeline: PosterTimelinePoint[];
+  diffusionGraph: {
+    nodes: DiffusionGraphNode[];
+    edges: DiffusionGraphEdge[];
+  };
   trendHeatMap: TrendHeatMapPoint[];
   firstPoster: string;
   secondPoster: string;
@@ -230,6 +249,7 @@ function fallbackTrendData(message: string): TrendPageData {
     dailyVolume: [],
     posterTree: [],
     posterTimeline: [],
+    diffusionGraph: { nodes: [], edges: [] },
     trendHeatMap: [],
     firstPoster: "N/A",
     secondPoster: "N/A",
@@ -834,6 +854,62 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       const totalTweets = safeNumber(trendCountResult.recordset[0]?.totalTweets ?? 0);
       const trendCount = safeNumber(trendCountResult.recordset[0]?.trendCount ?? 0);
 
+      const diffusionNodesMap = new Map<string, DiffusionGraphNode>();
+      const diffusionEdges: DiffusionGraphEdge[] = [];
+      
+      const postersSample = posterResult.recordset;
+      const posterCounts = new Map<string, number>();
+      const locationFirstSeen = new Set<string>();
+      
+      postersSample.forEach(p => {
+        const name = p.screenName || p.userName || "Unknown";
+        posterCounts.set(name, (posterCounts.get(name) ?? 0) + 1);
+      });
+      
+      const maxCount = Math.max(0, ...Array.from(posterCounts.values()));
+      const frequentName = Array.from(posterCounts.entries()).find(([_, count]) => count === maxCount && count > 1)?.[0];
+
+      postersSample.forEach((row, index) => {
+        const name = row.screenName || row.userName || "Unknown";
+        const location = row.userLocation?.trim() ? row.userLocation.trim() : "Remote";
+        
+        let shouldInclude = false;
+        let nodeType: DiffusionGraphNode["type"] = "normal";
+
+        if (index === 0) {
+          shouldInclude = true;
+          nodeType = "seed";
+          locationFirstSeen.add(location);
+        } else if (name === frequentName && !diffusionNodesMap.has(name)) {
+          shouldInclude = true;
+          nodeType = "frequent";
+        } else if (!locationFirstSeen.has(location)) {
+          shouldInclude = true;
+          nodeType = "popular"; // Using 'popular' to represent unique location pivots
+          locationFirstSeen.add(location);
+        }
+
+        if (shouldInclude && !diffusionNodesMap.has(name) && diffusionNodesMap.size < 12) {
+          diffusionNodesMap.set(name, {
+            id: name,
+            label: name,
+            type: nodeType,
+            location: location,
+            time: formatTimeOnly(row.postedAt),
+            sequence: index + 1,
+            size: 1 + (posterCounts.get(name) || 1) * 0.5,
+          });
+        }
+      });
+
+      const nodesArray = Array.from(diffusionNodesMap.values()).sort((a, b) => a.sequence - b.sequence);
+      for (let i = 0; i < nodesArray.length - 1; i++) {
+        diffusionEdges.push({
+          source: nodesArray[i].id,
+          target: nodesArray[i+1].id,
+        });
+      }
+
       return {
         totalTweets,
         trendCount,
@@ -845,6 +921,10 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
         dailyVolume,
         posterTree,
         posterTimeline,
+        diffusionGraph: {
+          nodes: nodesArray,
+          edges: diffusionEdges,
+        },
         trendHeatMap,
         firstPoster,
         secondPoster,
