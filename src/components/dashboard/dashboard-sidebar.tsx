@@ -24,6 +24,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import axios from "axios";
+import { useNavigationLoader } from "@/components/dashboard/transition-client";
 
 type Props = {
   fullName?: string;
@@ -52,6 +53,7 @@ export function DashboardSidebar({ fullName: propFullName, role: propRole }: Pro
   const pathname = usePathname();
   const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
+  const { isNavigating, setIsNavigating } = useNavigationLoader();
   const [loadingLogout, setLoadingLogout] = useState(false);
   const [pfpUrl, setPfpUrl] = useState<string | null>(null);
 
@@ -83,19 +85,33 @@ export function DashboardSidebar({ fullName: propFullName, role: propRole }: Pro
   const renderLink = (item: { name: string; href: string; icon: any }) => {
     const isActive = pathname === item.href;
     const Icon = item.icon;
+    
+    const handleNavItemClick = (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (isActive || isNavigating) {
+        return;
+      }
+      setIsNavigating(true);
+      // Tiny delay to allow React state update to render the loader
+      setTimeout(() => {
+        router.push(item.href);
+      }, 10);
+    };
+
     return (
-      <Link
+      <a
         key={item.name}
         href={item.href}
+        onClick={handleNavItemClick}
         className={`flex items-center gap-3 rounded-lg px-3 py-2 transition ${
           isActive
-            ? "bg-white/10 text-white"
-            : "text-emerald-50/90 hover:bg-white/8"
-        }`}
+            ? "bg-white/10 text-white shadow-inner"
+            : "text-emerald-50/90 hover:bg-white/8 active:bg-white/10"
+        } ${isNavigating ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
         <Icon className="h-5 w-5" />
         {item.name}
-      </Link>
+      </a>
     );
   };
 
@@ -152,6 +168,8 @@ export function DashboardSidebar({ fullName: propFullName, role: propRole }: Pro
 
 export function DashboardMobileNav({ role: propRole, fullName: propFullName }: { role?: string; fullName?: string }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { isNavigating, setIsNavigating } = useNavigationLoader();
   const [isOpen, setIsOpen] = useState(false);
   const user = useSelector((state: RootState) => state.auth.user);
   const reduxNavStyle = user?.mobileNavStyle;
@@ -191,20 +209,34 @@ export function DashboardMobileNav({ role: propRole, fullName: propFullName }: {
   const renderLink = (item: { name: string; href: string; icon: any }) => {
     const isActive = pathname === item.href;
     const Icon = item.icon;
+
+    const handleMobileClick = (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (isActive || isNavigating) {
+        return;
+      }
+      setIsOpen(false);
+      setIsNavigating(true);
+      // Tiny delay to ensure UI updates before browser starts navigation tasks
+      setTimeout(() => {
+        router.push(item.href);
+      }, 50);
+    };
+
     return (
-      <Link
+      <a
         key={item.name}
         href={item.href}
-        onClick={() => setIsOpen(false)}
+        onClick={handleMobileClick}
         className={`flex items-center gap-3 rounded-xl px-4 py-3 transition-all duration-200 ${
           isActive
             ? "bg-emerald-600 text-white shadow-lg shadow-emerald-600/20"
             : "text-slate-600 hover:bg-slate-100 active:bg-slate-200"
-        }`}
+        } ${isNavigating ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
         <Icon className="h-5 w-5" />
         <span className="font-medium">{item.name}</span>
-      </Link>
+      </a>
     );
   };
 
@@ -219,18 +251,31 @@ export function DashboardMobileNav({ role: propRole, fullName: propFullName }: {
       <nav className="flex w-full items-center gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 text-sm lg:hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden shadow-sm">
         {allLinks.map((item) => {
           const isActive = pathname === item.href;
+          
+          const handleHorizontalClick = (e: React.MouseEvent) => {
+            e.preventDefault();
+            if (isActive || isNavigating) {
+              return;
+            }
+            setIsNavigating(true);
+            setTimeout(() => {
+              router.push(item.href);
+            }, 10);
+          };
+
           return (
-            <Link
+            <a
               key={item.name}
               href={item.href}
+              onClick={handleHorizontalClick}
               className={`shrink-0 rounded-lg px-3 py-2 transition-all duration-200 whitespace-nowrap ${
                 isActive
                   ? "bg-slate-900 text-white shadow-md border border-slate-900"
                   : "text-slate-600 hover:bg-slate-50 border border-transparent"
-              }`}
+              } ${isNavigating ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
             >
               {item.name}
-            </Link>
+            </a>
           );
         })}
       </nav>

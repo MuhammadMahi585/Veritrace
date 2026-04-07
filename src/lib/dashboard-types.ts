@@ -28,6 +28,10 @@ export type TopTrend = {
   tweets: number;
   level: "verified" | "neutral" | "high";
   sentiment: TopTrendSentiment;
+  misinfoData?: {
+    info: number;
+    misinfo: number;
+  };
   location?: string;
 };
 
@@ -48,7 +52,7 @@ export type OverviewData = {
   clusterData: ClusterPoint[];
   heatMapData: HeatMapPoint[];
   topTrends: TopTrend[];
-  accuracyScore: number;
+  confidenceScore: number;
   dataWarning: string | null;
 };
 

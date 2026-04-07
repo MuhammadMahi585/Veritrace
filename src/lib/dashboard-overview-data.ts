@@ -160,7 +160,7 @@ function fallbackOverviewData(message: string): OverviewData {
     clusterData: [],
     heatMapData: [],
     topTrends: [],
-    accuracyScore: 0,
+    confidenceScore: 0,
     dataWarning: message,
   };
 }
@@ -485,6 +485,36 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       ORDER BY COUNT_BIG(1) DESC
     `);
 
+      const confidenceRequest = pool
+        .request()
+        .input("startDate", startDateBoundary)
+        .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
+        .query<{ avgConfidence: number }>(`
+      WITH filtered_tweets AS (
+        SELECT [${columnMap.trendTweetIdColumn}] AS tweetId
+        FROM dbo.TwitterTrendTweets_All
+        WHERE (@location IS NULL OR UserLocation = @location)
+      ),
+      parsed AS (
+        SELECT
+          f.fake_label,
+          f.fake_prob,
+          COALESCE(
+            TRY_CONVERT(datetime2, f.processed_at, 126),
+            TRY_CONVERT(datetime2, f.processed_at, 120),
+            TRY_CAST(f.processed_at AS datetime2)
+          ) AS parsedProcessedAt
+        FROM dbo.fake_detection_results f
+        INNER JOIN filtered_tweets ft ON ft.tweetId = f.tweet_id
+      )
+      SELECT
+        AVG(CASE WHEN fake_label = 1 THEN fake_prob ELSE (1.0 - fake_prob) END) * 100.0 AS avgConfidence
+      FROM parsed
+      WHERE (@startDate IS NULL OR CAST(parsedProcessedAt AS date) >= TRY_CAST(@startDate AS date))
+        AND (@endDate IS NULL OR CAST(parsedProcessedAt AS date) <= TRY_CAST(@endDate AS date))
+    `);
+
 
       const sentimentRequest = pool
         .request()
@@ -571,6 +601,47 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
           `)
         : Promise.resolve({ recordset: [] as TrendSentimentRow[] });
 
+      const trendFakeRequest = pool
+        .request()
+        .input("startDate", startDateBoundary)
+        .input("endDate", endDateBoundary)
+        .input("location", locationBoundary)
+        .query<{ trendName: string, fake_label: number, tweetCount: number }>(`
+            WITH filtered_trends_raw AS (
+              SELECT
+                TrendName,
+                [${columnMap.trendTweetIdColumn}] AS tweetId,
+                COALESCE(
+                  TRY_CONVERT(datetime2, CreatedAt, 126),
+                  TRY_CONVERT(datetime2, CreatedAt, 120),
+                  TRY_CAST(CreatedAt AS datetime2),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 126),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 120),
+                  TRY_CAST(TweetCollectedAt AS datetime2)
+                ) AS parsedFilterDate
+              FROM dbo.TwitterTrendTweets_All
+              WHERE (@location IS NULL OR UserLocation = @location)
+            ),
+            top_trends AS (
+              SELECT TOP (10) TrendName
+              FROM filtered_trends_raw
+              WHERE (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+                AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+              GROUP BY TrendName
+              ORDER BY COUNT_BIG(1) DESC
+            )
+            SELECT 
+              t.TrendName AS trendName,
+              f.fake_label,
+              COUNT_BIG(1) AS tweetCount
+            FROM filtered_trends_raw t
+            INNER JOIN top_trends tt ON tt.TrendName = t.TrendName
+            INNER JOIN dbo.fake_detection_results f ON f.tweet_id = t.tweetId
+            WHERE (@startDate IS NULL OR CAST(t.parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+              AND (@endDate IS NULL OR CAST(t.parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+            GROUP BY t.TrendName, f.fake_label
+        `);
+
       const [
         countResult,
         trendCountsResult,
@@ -579,6 +650,8 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         locationResult,
         sentimentResult,
         trendSentimentResult,
+        confidenceResult,
+        trendFakeResult,
       ] = await Promise.all([
         countRequest,
         trendCountsRequest,
@@ -587,6 +660,8 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         locationRequest,
         sentimentRequest,
         trendSentimentRequest,
+        confidenceRequest,
+        trendFakeRequest,
       ]);
 
     const countRow = countResult.recordset[0] ?? {
@@ -614,13 +689,6 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         counts.neutral += count;
       }
     });
-
-    const topTrends: TopTrend[] = trendCountsResult.recordset.map((row: TrendCountRow) => ({
-      name: row.trendName,
-      tweets: safeNumber(row.tweetCount),
-      level: "verified",
-      sentiment: trendSentimentMap.get(row.trendName) || { positive: 0, negative: 0, neutral: 0 },
-    }));
 
     const surgingTrends = surgingResult.recordset.map((row: SurgingRow) => row.trendName).slice(0, 2);
 
@@ -659,10 +727,33 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
       ? Math.round((sentimentCounts.positive / directionalSentimentTotal) * 100)
       : 0;
 
-    const ratioData: RatioPoint[] = topTrends.map((t) => ({
-      trend: t.name.length > 10 ? t.name.slice(0, 10) + "..." : t.name,
-      positive: t.sentiment.positive,
-      negative: t.sentiment.negative,
+    const trendFakeMap = new Map<string, { info: number, misinfo: number }>();
+    trendFakeResult.recordset.forEach((row: { trendName: string, fake_label: number, tweetCount: number }) => {
+      const name = row.trendName;
+      if (!trendFakeMap.has(name)) {
+        trendFakeMap.set(name, { info: 0, misinfo: 0 });
+      }
+      const counts = trendFakeMap.get(name)!;
+      const count = safeNumber(row.tweetCount);
+      if (row.fake_label === 1) {
+        counts.misinfo += count;
+      } else {
+        counts.info += count;
+      }
+    });
+
+    const topTrends: TopTrend[] = trendCountsResult.recordset.map((row: TrendCountRow) => ({
+      name: row.trendName,
+      tweets: safeNumber(row.tweetCount),
+      level: "verified",
+      sentiment: trendSentimentMap.get(row.trendName) || { positive: 0, negative: 0, neutral: 0 },
+      misinfoData: trendFakeMap.get(row.trendName) || { info: 0, misinfo: 0 },
+    }));
+
+    const ratioData: RatioPoint[] = Array.from(trendFakeMap.entries()).map(([trend, counts]) => ({
+      trend: trend.length > 10 ? trend.slice(0, 10) + "..." : trend,
+      positive: counts.info,
+      negative: counts.misinfo,
     }));
 
     const clusterData: ClusterPoint[] = clusterResult.recordset.map((row: ClusterRow, index: number) => {
@@ -702,7 +793,7 @@ export async function getDashboardOverviewData(filters?: OverviewFilterOptions):
         clusterData,
         heatMapData,
         topTrends,
-        accuracyScore,
+        confidenceScore: Math.round(safeNumber(confidenceResult.recordset[0]?.avgConfidence)),
         dataWarning: null,
       };
 

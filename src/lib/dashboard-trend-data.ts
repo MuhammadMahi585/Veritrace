@@ -43,6 +43,8 @@ export type TrendSummary = {
   trendName: string;
   tweetCount: number;
   latestSeen: string;
+  sentiment?: { positive: number, negative: number, neutral: number };
+  misinfoData?: { info: number, misinfo: number };
 };
 
 export type DailyVolumePoint = {
@@ -251,7 +253,28 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       const endDate = normalizeDateInput(filters?.endDate);
       const trendName = normalizeTrendInput(filters?.trendName);
 
-      const topTrendsResult = await pool
+      const columnMapResult = await pool.request().query<{ sentimentTweetIdColumn: string | null, trendTweetIdColumn: string | null }>(`
+        SELECT
+          CASE
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'tweet_id') IS NOT NULL THEN 'tweet_id'
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'TweetID') IS NOT NULL THEN 'TweetID'
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'TweetId') IS NOT NULL THEN 'TweetId'
+            WHEN COL_LENGTH('dbo.sentiment_analysis_results', 'tweetid') IS NOT NULL THEN 'tweetid'
+            ELSE NULL
+          END AS sentimentTweetIdColumn,
+          CASE
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'TweetID') IS NOT NULL THEN 'TweetID'
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'tweet_id') IS NOT NULL THEN 'tweet_id'
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'TweetId') IS NOT NULL THEN 'TweetId'
+            WHEN COL_LENGTH('dbo.TwitterTrendTweets_All', 'tweetid') IS NOT NULL THEN 'tweetid'
+            ELSE NULL
+          END AS trendTweetIdColumn
+      `);
+
+      const columnMap = columnMapResult.recordset[0] ?? { sentimentTweetIdColumn: null, trendTweetIdColumn: null };
+      const canJoin = Boolean(columnMap.sentimentTweetIdColumn && columnMap.trendTweetIdColumn);
+
+      const topTrendsPromise = pool
         .request()
         .input("startDate", startDate)
         .input("endDate", endDate)
@@ -297,11 +320,11 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       ORDER BY COUNT_BIG(1) DESC
     `);
 
-    const availableTrendsResult = await pool
-      .request()
-      .input("startDate", startDate)
-      .input("endDate", endDate)
-      .query<AvailableTrendRow>(`
+      const availableTrendsPromise = pool
+        .request()
+        .input("startDate", startDate)
+        .input("endDate", endDate)
+        .query<AvailableTrendRow>(`
       WITH parsed AS (
         SELECT
           TrendName,
@@ -338,12 +361,12 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       ORDER BY TrendName ASC
     `);
 
-    const trendCountResult = await pool
-      .request()
-      .input("startDate", startDate)
-      .input("endDate", endDate)
-      .input("trendName", trendName)
-      .query<TrendCountRow>(`
+      const trendCountPromise = pool
+        .request()
+        .input("startDate", startDate)
+        .input("endDate", endDate)
+        .input("trendName", trendName)
+        .query<TrendCountRow>(`
       WITH parsed AS (
         SELECT
           TrendName,
@@ -383,12 +406,12 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
         AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
     `);
 
-    const dailyVolumeResult = await pool
-      .request()
-      .input("startDate", startDate)
-      .input("endDate", endDate)
-      .input("trendName", trendName)
-      .query<DailyVolumeRow>(`
+      const dailyVolumePromise = pool
+        .request()
+        .input("startDate", startDate)
+        .input("endDate", endDate)
+        .input("trendName", trendName)
+        .query<DailyVolumeRow>(`
       WITH parsed AS (
         SELECT
           TrendName,
@@ -426,12 +449,12 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       ORDER BY CAST(parsedFilterDate AS date) ASC
     `);
 
-    const trendHeatMapResult = await pool
-      .request()
-      .input("startDate", startDate)
-      .input("endDate", endDate)
-      .input("trendName", trendName)
-      .query<LocationRow>(`
+      const trendHeatMapPromise = pool
+        .request()
+        .input("startDate", startDate)
+        .input("endDate", endDate)
+        .input("trendName", trendName)
+        .query<LocationRow>(`
       WITH parsed AS (
         SELECT
           t.TrendName,
@@ -490,15 +513,15 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       ORDER BY COUNT_BIG(1) DESC
     `);
 
-    const posterResult = await pool
-      .request()
-      .input("startDate", startDate)
-      .input("endDate", endDate)
-      .input("trendName", trendName)
-      .query<PosterOrderRow>(`
+      const posterPromise = pool
+        .request()
+        .input("startDate", startDate)
+        .input("endDate", endDate)
+        .input("trendName", trendName)
+        .query<PosterOrderRow>(`
       WITH parsed AS (
         SELECT
-          t.TweetID,
+          t.[${columnMap.trendTweetIdColumn}] AS TweetID,
           t.ScreenName,
           t.Username,
           u.UserLocation,
@@ -550,12 +573,12 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       ORDER BY postedAt ASC
     `);
 
-    const topPosterResult = await pool
-      .request()
-      .input("startDate", startDate)
-      .input("endDate", endDate)
-      .input("trendName", trendName)
-      .query<TopPosterRow>(`
+      const topPosterPromise = pool
+        .request()
+        .input("startDate", startDate)
+        .input("endDate", endDate)
+        .input("trendName", trendName)
+        .query<TopPosterRow>(`
       WITH parsed AS (
         SELECT
           TrendName,
@@ -594,86 +617,222 @@ export async function getTrendPageData(filters?: TrendFilterOptions): Promise<Tr
       ORDER BY COUNT_BIG(1) DESC
     `);
 
-    const topTrends = topTrendsResult.recordset.map((row) => ({
-      trendName: row.trendName,
-      tweetCount: safeNumber(row.tweetCount),
-      latestSeen: formatDate(row.latestSeen),
-    }));
+      const trendSentimentPromise = canJoin
+        ? pool.request()
+          .input("startDate", startDate)
+          .input("endDate", endDate)
+          .query<{ trendName: string, sentiment: string | null, tweetCount: number }>(`
+            WITH filtered_trends_raw AS (
+              SELECT
+                TrendName,
+                [${columnMap.trendTweetIdColumn}] AS tweetId,
+                COALESCE(
+                  TRY_CONVERT(datetime2, CreatedAt, 126),
+                  TRY_CONVERT(datetime2, CreatedAt, 120),
+                  TRY_CAST(CreatedAt AS datetime2),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 126),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 120),
+                  TRY_CAST(TweetCollectedAt AS datetime2)
+                ) AS parsedFilterDate
+              FROM dbo.TwitterTrendTweets_All
+            ),
+            top_trends AS (
+              SELECT TOP (20) TrendName
+              FROM filtered_trends_raw
+              WHERE (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+                AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+              GROUP BY TrendName
+              ORDER BY COUNT_BIG(1) DESC
+            )
+            SELECT 
+              t.TrendName AS trendName,
+              s.sentiment,
+              COUNT_BIG(1) AS tweetCount
+            FROM filtered_trends_raw t
+            INNER JOIN top_trends tt ON tt.TrendName = t.TrendName
+            INNER JOIN dbo.sentiment_analysis_results s ON s.[${columnMap.sentimentTweetIdColumn}] = t.tweetId
+            WHERE (@startDate IS NULL OR CAST(t.parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+              AND (@endDate IS NULL OR CAST(t.parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+            GROUP BY t.TrendName, s.sentiment
+          `)
+        : Promise.resolve({ recordset: [] });
 
-    const availableTrends = availableTrendsResult.recordset
-      .map((row) => row.trendName)
-      .filter((name): name is string => Boolean(name));
+      const trendFakePromise = pool
+        .request()
+        .input("startDate", startDate)
+        .input("endDate", endDate)
+        .query<{ trendName: string, fake_label: number, tweetCount: number }>(`
+            WITH filtered_trends_raw AS (
+              SELECT
+                TrendName,
+                [${columnMap.trendTweetIdColumn}] AS tweetId,
+                COALESCE(
+                  TRY_CONVERT(datetime2, CreatedAt, 126),
+                  TRY_CONVERT(datetime2, CreatedAt, 120),
+                  TRY_CAST(CreatedAt AS datetime2),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 126),
+                  TRY_CONVERT(datetime2, TweetCollectedAt, 120),
+                  TRY_CAST(TweetCollectedAt AS datetime2)
+                ) AS parsedFilterDate
+              FROM dbo.TwitterTrendTweets_All
+            ),
+            top_trends AS (
+              SELECT TOP (20) TrendName
+              FROM filtered_trends_raw
+              WHERE (@startDate IS NULL OR CAST(parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+                AND (@endDate IS NULL OR CAST(parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+              GROUP BY TrendName
+              ORDER BY COUNT_BIG(1) DESC
+            )
+            SELECT 
+              t.TrendName AS trendName,
+              f.fake_label,
+              COUNT_BIG(1) AS tweetCount
+            FROM filtered_trends_raw t
+            INNER JOIN top_trends tt ON tt.TrendName = t.TrendName
+            INNER JOIN dbo.fake_detection_results f ON f.tweet_id = t.tweetId
+            WHERE (@startDate IS NULL OR CAST(t.parsedFilterDate AS date) >= TRY_CAST(@startDate AS date))
+              AND (@endDate IS NULL OR CAST(t.parsedFilterDate AS date) <= TRY_CAST(@endDate AS date))
+            GROUP BY t.TrendName, f.fake_label
+        `);
 
-    const dailyVolume = dailyVolumeResult.recordset.map((row) => ({
-      dayLabel: row.dayLabel,
-      tweetCount: safeNumber(row.tweetCount),
-    }));
+      const [
+        topTrendsResult,
+        availableTrendsResult,
+        trendCountResult,
+        dailyVolumeResult,
+        trendHeatMapResult,
+        posterResult,
+        topPosterResult,
+        trendSentimentResult,
+        trendFakeResult,
+      ] = await Promise.all([
+        topTrendsPromise,
+        availableTrendsPromise,
+        trendCountPromise,
+        dailyVolumePromise,
+        trendHeatMapPromise,
+        posterPromise,
+        topPosterPromise,
+        trendSentimentPromise,
+        trendFakePromise,
+      ]);
 
-    const posterTree: PosterTreeNode[] = posterResult.recordset.map((row, index) => {
-      const id = String(index + 1);
-      const parentId = index === 0 ? null : String(Math.floor((index - 1) / 2) + 1);
-      const label = row.screenName || row.userName || "Unknown User";
-      const location = row.userLocation?.trim() ? row.userLocation.trim() : "Unknown location";
-
-      return {
-        id,
-        parentId,
-        label,
-        location,
-        postedAt: formatDateTime(row.postedAt),
-        ordinal: index + 1,
-      };
-    });
-
-    const posterTimeline: PosterTimelinePoint[] = posterResult.recordset
-      .map((row, index) => {
-        const parsed = parseDateTime(row.postedAt);
-        return {
-          sequence: index + 1,
-          postedAtLabel: formatTimeOnly(row.postedAt),
-          epochMs: parsed?.getTime() ?? 0,
-        };
-      })
-      .filter((point) => point.epochMs > 0);
-
-    const maxLocationCount = Math.max(
-      0,
-      ...trendHeatMapResult.recordset.map((row) => safeNumber(row.tweetCount)),
-    );
-
-    const trendHeatMap: TrendHeatMapPoint[] = trendHeatMapResult.recordset.map((row) => {
-      const tweets = safeNumber(row.tweetCount);
-      return {
-        location: row.location,
-        tweets,
-        level: toHeatLevel(tweets, maxLocationCount),
-      };
-    });
-
-    const firstPoster = posterTree[0]?.label ?? "N/A";
-    const secondPoster = posterTree[1]?.label ?? "N/A";
-
-    const topPoster = topPosterResult.recordset[0]
-      ? {
-          name: String(topPosterResult.recordset[0].posterName || "Unknown User"),
-          tweetCount: safeNumber(topPosterResult.recordset[0].tweetCount),
+      const trendSentimentMap = new Map<string, { positive: number, negative: number, neutral: number }>();
+      (trendSentimentResult.recordset as any[]).forEach((row) => {
+        const name = row.trendName;
+        if (!trendSentimentMap.has(name)) {
+          trendSentimentMap.set(name, { positive: 0, negative: 0, neutral: 0 });
         }
-      : null;
+        const counts = trendSentimentMap.get(name)!;
+        const key = (row.sentiment || "").trim().toLowerCase();
+        const count = safeNumber(row.tweetCount);
 
-    // Calculate top 5 most frequent posters in the sequence
-    const posterFrequency = new Map<string, number>();
-    posterTree.forEach((node) => {
-      const count = posterFrequency.get(node.label) ?? 0;
-      posterFrequency.set(node.label, count + 1);
-    });
+        if (key === "positive" || key === "verified") {
+          counts.positive += count;
+        } else if (key === "negative" || key === "misinformation" || key === "misinfo") {
+          counts.negative += count;
+        } else {
+          counts.neutral += count;
+        }
+      });
 
-    const top5Posters = Array.from(posterFrequency.entries())
-      .map(([name, appearances]) => ({ name, appearances }))
-      .sort((a, b) => b.appearances - a.appearances)
-      .slice(0, 5);
+      const trendFakeMap = new Map<string, { info: number, misinfo: number }>();
+      (trendFakeResult.recordset as any[]).forEach((row) => {
+        const name = row.trendName;
+        if (!trendFakeMap.has(name)) {
+          trendFakeMap.set(name, { info: 0, misinfo: 0 });
+        }
+        const counts = trendFakeMap.get(name)!;
+        const count = safeNumber(row.tweetCount);
+        if (row.fake_label === 1) {
+          counts.misinfo += count;
+        } else {
+          counts.info += count;
+        }
+      });
 
-    const totalTweets = safeNumber(trendCountResult.recordset[0]?.totalTweets ?? 0);
-    const trendCount = safeNumber(trendCountResult.recordset[0]?.trendCount ?? 0);
+      const topTrends = topTrendsResult.recordset.map((row) => ({
+        trendName: row.trendName,
+        tweetCount: safeNumber(row.tweetCount),
+        latestSeen: formatDate(row.latestSeen),
+        sentiment: trendSentimentMap.get(row.trendName) || { positive: 0, negative: 0, neutral: 0 },
+        misinfoData: trendFakeMap.get(row.trendName) || { info: 0, misinfo: 0 },
+      }));
+
+      const availableTrends = availableTrendsResult.recordset
+        .map((row) => row.trendName)
+        .filter((name): name is string => Boolean(name));
+
+      const dailyVolume = dailyVolumeResult.recordset.map((row) => ({
+        dayLabel: row.dayLabel,
+        tweetCount: safeNumber(row.tweetCount),
+      }));
+
+      const posterTree: PosterTreeNode[] = posterResult.recordset.map((row, index) => {
+        const id = String(index + 1);
+        const parentId = index === 0 ? null : String(Math.floor((index - 1) / 2) + 1);
+        const label = row.screenName || row.userName || "Unknown User";
+        const location = row.userLocation?.trim() ? row.userLocation.trim() : "Unknown location";
+
+        return {
+          id,
+          parentId,
+          label,
+          location,
+          postedAt: formatDateTime(row.postedAt),
+          ordinal: index + 1,
+        };
+      });
+
+      const posterTimeline: PosterTimelinePoint[] = posterResult.recordset
+        .map((row, index) => {
+          const parsed = parseDateTime(row.postedAt);
+          return {
+            sequence: index + 1,
+            postedAtLabel: formatTimeOnly(row.postedAt),
+            epochMs: parsed?.getTime() ?? 0,
+          };
+        })
+        .filter((point) => point.epochMs > 0);
+
+      const maxLocationCount = Math.max(
+        0,
+        ...trendHeatMapResult.recordset.map((row) => safeNumber(row.tweetCount)),
+      );
+
+      const trendHeatMap: TrendHeatMapPoint[] = trendHeatMapResult.recordset.map((row) => {
+        const tweets = safeNumber(row.tweetCount);
+        return {
+          location: row.location,
+          tweets,
+          level: toHeatLevel(tweets, maxLocationCount),
+        };
+      });
+
+      const firstPoster = posterTree[0]?.label ?? "N/A";
+      const secondPoster = posterTree[1]?.label ?? "N/A";
+
+      const topPoster = topPosterResult.recordset[0]
+        ? {
+            name: String(topPosterResult.recordset[0].posterName || "Unknown User"),
+            tweetCount: safeNumber(topPosterResult.recordset[0].tweetCount),
+          }
+        : null;
+
+      const posterFrequency = new Map<string, number>();
+      posterTree.forEach((node) => {
+        const count = posterFrequency.get(node.label) ?? 0;
+        posterFrequency.set(node.label, count + 1);
+      });
+
+      const top5Posters = Array.from(posterFrequency.entries())
+        .map(([name, appearances]) => ({ name, appearances }))
+        .sort((a, b) => b.appearances - a.appearances)
+        .slice(0, 5);
+
+      const totalTweets = safeNumber(trendCountResult.recordset[0]?.totalTweets ?? 0);
+      const trendCount = safeNumber(trendCountResult.recordset[0]?.trendCount ?? 0);
 
       return {
         totalTweets,

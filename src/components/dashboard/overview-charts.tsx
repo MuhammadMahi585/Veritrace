@@ -235,12 +235,12 @@ export function MisinformationRatioChart({ data }: MisinformationRatioChartProps
       
       {chartReady ? (
         <div id="trend-ratio-scroll" ref={scrollRef} className="h-full w-full overflow-x-auto scroll-smooth pb-3">
-          <div style={{ width: `${minChartWidth}%`, height: '100%', minWidth: '100%' }}>
+          <div style={{ width: `${(minChartWidth * 20)/100}%`, height: '100%', minWidth: '10%' }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart 
                 data={misinformationRatio} 
-                barGap={8} 
-                barCategoryGap="20%" 
+                barGap={4} 
+                barCategoryGap="2%" 
                 margin={{ top: 20, right: 30, bottom: 20, left: 10 }}
               >
                 <XAxis 
@@ -272,15 +272,17 @@ export function MisinformationRatioChart({ data }: MisinformationRatioChartProps
                 />
                 <Bar 
                   dataKey="positive" 
-                  name="Positive" 
+                  name="Info" 
                   fill="#9acb3f" 
+                  barSize={12}
                   radius={[6, 6, 0, 0]} 
                   animationDuration={1500}
                 />
                 <Bar 
                   dataKey="negative" 
-                  name="Negative" 
+                  name="Misinfo" 
                   fill="#f59e0b" 
+                  barSize={12}
                   radius={[6, 6, 0, 0]} 
                   animationDuration={1500}
                 />
@@ -367,7 +369,7 @@ export function AccuracyGauge({ score }: AccuracyGaugeProps) {
             <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
             <RadialBar dataKey="value" cornerRadius={12} fill="#2f7f76" />
             <text x="50%" y="65%" textAnchor="middle" dominantBaseline="middle" className="fill-slate-800 text-lg font-bold">
-              {safeScore}% Reliability
+              {safeScore}% Confidence
             </text>
           </RadialBarChart>
         </ResponsiveContainer>
