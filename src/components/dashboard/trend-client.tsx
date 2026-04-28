@@ -15,9 +15,10 @@ import {
   ShieldCheckIcon,
   ExclamationTriangleIcon,
   ChevronRightIcon,
+  XMarkIcon,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SiteLogo } from "@/components/common/site-logo";
 import {
@@ -212,6 +213,24 @@ export function DashboardTrendClient({ trendData }: Props) {
   const [endDate, setEndDate] = useState(trendData.selectedEndDate);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterError, setFilterError] = useState("");
+  const [loadingFilter, setLoadingFilter] = useState(false);
+  const [loadingAction, setLoadingAction] = useState<string | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    setLoadingFilter(false);
+    setLoadingAction(null);
+  }, [trendData]);
+
+  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchTerm(e.target.value);
+    setIsSearching(true);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    searchTimeoutRef.current = setTimeout(() => {
+      setIsSearching(false);
+    }, 300);
+  };
 
   const filteredTrends = useMemo(() => {
     if (!searchTerm.trim()) return trendData.topTrends;
@@ -231,6 +250,7 @@ export function DashboardTrendClient({ trendData }: Props) {
     }
 
     setFilterError("");
+    setLoadingFilter(true);
     const query = new URLSearchParams();
     if (startDate) query.set("startDate", startDate);
     if (endDate) query.set("endDate", endDate);
@@ -248,14 +268,14 @@ export function DashboardTrendClient({ trendData }: Props) {
     setStartDate("");
     setEndDate("");
     setSearchTerm("");
+    setLoadingFilter(true);
     router.push("/dashboard/trend");
     router.refresh();
   };
 
   const selectTrend = (name: string) => {
+    setLoadingAction(name);
     if (name === trendData.selectedTrendName) {
-      // Toggle off if already selected? Or just keep it.
-      // Let's just navigate to all trends if clicked again.
       applyFilters("");
     } else {
       applyFilters(name);
@@ -368,17 +388,32 @@ export function DashboardTrendClient({ trendData }: Props) {
           <div className="flex h-full items-center gap-2">
             <button
               onClick={() => applyFilters()}
-              disabled={!hasDateChanges}
+              disabled={!hasDateChanges || loadingFilter}
               className="flex h-full flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white transition-all hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 lg:flex-none"
             >
-              Apply Filter
+              {loadingFilter ? (
+                <>
+                  <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                  Applying…
+                </>
+              ) : (
+                "Apply Filter"
+              )}
             </button>
             <button
               onClick={clearFilters}
-              className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-slate-100 bg-white text-slate-400 transition-all hover:border-slate-200 hover:text-slate-600"
+              disabled={loadingFilter}
+              className="flex h-full flex-1 lg:flex-none items-center justify-center gap-2 rounded-2xl border-2 border-slate-100 bg-white px-6 py-2.5 text-sm font-bold text-slate-500 transition-all hover:border-slate-200 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
               title="Reset View"
             >
-              <Cog6ToothIcon className="h-5 w-5" />
+              {loadingFilter ? (
+                <>
+                  <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-slate-300 border-t-slate-600 animate-spin" />
+                  Resetting…
+                </>
+              ) : (
+                "Reset"
+              )}
             </button>
           </div>
         </div>
@@ -401,11 +436,15 @@ export function DashboardTrendClient({ trendData }: Props) {
               </div>
               
               <div className="relative mb-5">
-                <MagnifyingGlassIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                {isSearching ? (
+                  <span className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
+                ) : (
+                  <MagnifyingGlassIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                )}
                 <input
                   type="text"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={handleSearch}
                   placeholder="Search narratives..."
                   className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 py-2.5 pl-10 pr-4 text-sm font-medium text-slate-700 outline-none transition-all placeholder:text-slate-400 focus:border-slate-300 focus:bg-white"
                 />
@@ -436,26 +475,35 @@ export function DashboardTrendClient({ trendData }: Props) {
                             <p className={`text-[11px] font-bold ${isSelected ? "text-slate-300" : "text-slate-400"}`}>
                               {formatCompact(trend.tweetCount)} tweets
                             </p>
-                            <div className="flex items-center gap-1.5 border-l border-slate-200 pl-2">
+                            <div className={`flex items-center gap-1.5 ${isSelected ? "bg-white px-1.5 py-0.5 rounded-md shadow-sm ml-2" : "border-l border-slate-200 pl-2"}`}>
                               {sentiment === "positive" ? (
-                                <FaceSmileIcon className={`h-3.5 w-3.5 ${isSelected ? "text-emerald-400" : "text-emerald-500"}`} />
+                                <FaceSmileIcon className="h-3.5 w-3.5 text-emerald-500" />
                               ) : sentiment === "negative" ? (
-                                <FaceFrownIcon className={`h-3.5 w-3.5 ${isSelected ? "text-rose-400" : "text-rose-500"}`} />
+                                <FaceFrownIcon className="h-3.5 w-3.5 text-rose-500" />
                               ) : (
-                                <FaceNeutralIcon className={`h-3.5 w-3.5 ${isSelected ? "text-slate-400" : "text-slate-300"}`} />
+                                <FaceNeutralIcon className="h-3.5 w-3.5 text-slate-400" />
                               )}
                               
                               {reliability === "warning" ? (
-                                <ExclamationTriangleIcon className={`h-3.5 w-3.5 ${isSelected ? "text-amber-400" : "text-amber-500"}`} />
+                                <ExclamationTriangleIcon className="h-3.5 w-3.5 text-amber-500" />
                               ) : reliability === "safe" ? (
-                                <ShieldCheckIcon className={`h-3.5 w-3.5 ${isSelected ? "text-sky-400" : "text-sky-500"}`} />
+                                <ShieldCheckIcon className="h-3.5 w-3.5 text-sky-500" />
                               ) : null}
                             </div>
                           </div>
                         </div>
-                        <ChevronRightIcon className={`h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                          isSelected ? "text-white/50" : "text-slate-200"
-                        }`} />
+                        {loadingAction === trend.trendName ? (
+                          <span className={`inline-block h-4 w-4 rounded-full border-2 shrink-0 animate-spin ${isSelected ? 'border-white/30 border-t-white' : 'border-slate-300 border-t-emerald-500'}`} />
+                        ) : isSelected ? (
+                          <div 
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 transition-colors hover:bg-white/40"
+                            title="Unselect trend"
+                          >
+                            <XMarkIcon className="h-3.5 w-3.5 shrink-0 text-white" />
+                          </div>
+                        ) : (
+                          <ChevronRightIcon className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 text-slate-200" />
+                        )}
                       </button>
                     );
                   })

@@ -21,7 +21,7 @@ import {
 } from "@heroicons/react/24/outline";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigationLoader } from "@/components/dashboard/transition-client";
 import { SiteLogo } from "@/components/common/site-logo";
 import {
@@ -81,6 +81,7 @@ function formatCompact(n: number) {
 
 export function DashboardOverviewClient({ overviewData, selectedStartDate, selectedEndDate, selectedLocation }: Props) {
   const [loadingLogout, setLoadingLogout] = useState(false);
+  const [loadingFilter, setLoadingFilter] = useState(false);
   const { setIsNavigating } = useNavigationLoader();
   const [startDate, setStartDate] = useState(selectedStartDate);
   const [endDate, setEndDate] = useState(selectedEndDate);
@@ -90,6 +91,11 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
   const [showGeoDropdown, setShowGeoDropdown] = useState(false);
   const [dateFilterError, setDateFilterError] = useState("");
   const router = useRouter();
+
+  // Reset loading state when server responds with new data (props change)
+  useEffect(() => {
+    setLoadingFilter(false);
+  }, [selectedStartDate, selectedEndDate, selectedLocation, overviewData]);
 
   const hasFilterChanges = useMemo(
     () => startDate !== selectedStartDate || endDate !== selectedEndDate,
@@ -113,6 +119,7 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
     }
 
     setDateFilterError("");
+    setLoadingFilter(true);
     const query = new URLSearchParams();
     if (startDate) {
       query.set("startDate", startDate);
@@ -151,6 +158,7 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
     setStartDate("");
     setEndDate("");
     setDateFilterError("");
+    setLoadingFilter(true);
     router.push("/dashboard");
     router.refresh();
   };
@@ -316,16 +324,31 @@ export function DashboardOverviewClient({ overviewData, selectedStartDate, selec
                   />
                   <button
                     onClick={applyDateFilter}
-                    disabled={!hasFilterChanges}
-                    className="h-9 w-full rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400 sm:w-auto"
+                    disabled={!hasFilterChanges || loadingFilter}
+                    className="h-9 w-full rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400 sm:w-auto flex items-center justify-center gap-1.5"
                   >
-                    Apply
+                    {loadingFilter ? (
+                      <>
+                        <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                        Applying…
+                      </>
+                    ) : (
+                      "Apply"
+                    )}
                   </button>
                   <button
                     onClick={clearDateFilter}
-                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-100 sm:w-auto"
+                    disabled={loadingFilter}
+                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto flex items-center justify-center gap-1.5"
                   >
-                    Clear
+                    {loadingFilter ? (
+                      <>
+                        <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-slate-300 border-t-slate-600 animate-spin" />
+                        Clearing…
+                      </>
+                    ) : (
+                      "Clear"
+                    )}
                   </button>
                 </div>
                 <div className="flex w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-500 shadow-sm sm:w-auto focus-within:border-slate-400 transition-colors">

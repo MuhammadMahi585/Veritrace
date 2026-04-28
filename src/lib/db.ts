@@ -2,6 +2,7 @@ import sql from "mssql";
 
 declare global {
   var __veriTracePoolPromise: Promise<sql.ConnectionPool> | undefined;
+  var __veriTracePoolVersion: string | undefined;
 }
 
 function getEnv(name: string) {
@@ -34,12 +35,19 @@ function getDbConfig(): sql.config {
       min: 0,
       idleTimeoutMillis: 30000,
     },
-    requestTimeout: Number(process.env.DB_REQUEST_TIMEOUT_MS ?? 60000),
+    requestTimeout: Number(process.env.DB_REQUEST_TIMEOUT_MS ?? 180000),
     connectionTimeout: Number(process.env.DB_CONNECTION_TIMEOUT_MS ?? 30000),
   };
 }
 
 export async function getSqlPool() {
+  const POOL_VERSION = "v2_timeout_180";
+  
+  if (global.__veriTracePoolVersion !== POOL_VERSION) {
+    global.__veriTracePoolPromise = undefined;
+    global.__veriTracePoolVersion = POOL_VERSION;
+  }
+
   if (!global.__veriTracePoolPromise) {
     const pool = new sql.ConnectionPool(getDbConfig());
     global.__veriTracePoolPromise = pool.connect().catch((error) => {
