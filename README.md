@@ -19,7 +19,7 @@
 
 ### Overview Dashboard
 <p align="center">
-  <img src="./screenshots/overview.png" alt="Overview Dashboard" width="800"/>
+  <img src="./screenshots/Overview.png" alt="Overview Dashboard" width="800"/>
 </p>
 
 ### Deep Trend Analysis View
