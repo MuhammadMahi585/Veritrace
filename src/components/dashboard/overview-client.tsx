@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   ArrowDownTrayIcon,
   ChartBarSquareIcon,
@@ -12,6 +13,9 @@ import {
   GlobeAltIcon,
   ClockIcon,
   ArrowRightStartOnRectangleIcon,
+  FaceSmileIcon,
+  FaceFrownIcon,
+  XMarkIcon,
 } from "@heroicons/react/24/outline";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -31,11 +35,26 @@ const OverviewLocationMap = dynamic(
 );
 
 type Props = {
-  fullName: string;
   overviewData: OverviewData;
   selectedStartDate: string;
   selectedEndDate: string;
+  selectedLocation: string;
 };
+
+const FaceNeutralIcon = ({ className, title }: { className?: string; title?: string }) => (
+  <svg 
+    xmlns="http://www.w3.org/2000/svg" 
+    fill="none" 
+    viewBox="0 0 24 24" 
+    strokeWidth={1.5} 
+    stroke="currentColor" 
+    className={className}
+  >
+    {title && <title>{title}</title>}
+    <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M9 15h6m-6-6h.008v.008H9V9zm6 0h.008v.008H15V9z" />
+  </svg>
+);
 
 const levelColor: Record<string, string> = {
   verified: "bg-[#2f7f76]",
@@ -57,10 +76,14 @@ function formatCompact(n: number) {
   return String(n);
 }
 
-export function DashboardOverviewClient({ fullName, overviewData, selectedStartDate, selectedEndDate }: Props) {
+export function DashboardOverviewClient({ overviewData, selectedStartDate, selectedEndDate, selectedLocation }: Props) {
   const [loadingLogout, setLoadingLogout] = useState(false);
   const [startDate, setStartDate] = useState(selectedStartDate);
   const [endDate, setEndDate] = useState(selectedEndDate);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedSentiment, setSelectedSentiment] = useState<string>("all");
+  const [currentLocation, setCurrentLocation] = useState<string>(selectedLocation);
+  const [showGeoDropdown, setShowGeoDropdown] = useState(false);
   const [dateFilterError, setDateFilterError] = useState("");
   const router = useRouter();
 
@@ -73,8 +96,7 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
     try {
       setLoadingLogout(true);
       await logout();
-      router.replace("/");
-      router.refresh();
+      window.location.href = "/";
     } finally {
       setLoadingLogout(false);
     }
@@ -94,6 +116,28 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
     if (endDate) {
       query.set("endDate", endDate);
     }
+    if (currentLocation && currentLocation !== "all") {
+      query.set("location", currentLocation);
+    }
+    const queryString = query.toString();
+    router.push(queryString ? `/dashboard?${queryString}` : "/dashboard");
+    router.refresh();
+  };
+
+  const updateLocationFilter = (loc: string) => {
+    setCurrentLocation(loc);
+    setShowGeoDropdown(false);
+    
+    const query = new URLSearchParams();
+    if (startDate) {
+      query.set("startDate", startDate);
+    }
+    if (endDate) {
+      query.set("endDate", endDate);
+    }
+    if (loc && loc !== "all") {
+      query.set("location", loc);
+    }
     const queryString = query.toString();
     router.push(queryString ? `/dashboard?${queryString}` : "/dashboard");
     router.refresh();
@@ -106,6 +150,52 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
     router.push("/dashboard");
     router.refresh();
   };
+
+  // Derived filtered data
+  const topCountries = useMemo(() => {
+    const locations = overviewData.heatMapData.map(d => d.location);
+    return Array.from(new Set(locations)).slice(0, 8);
+  }, [overviewData.heatMapData]);
+
+  const filteredTrends = useMemo(() => {
+    let trends = overviewData.topTrends;
+    
+    // Filter by search term
+    if (searchTerm) {
+      trends = trends.filter(t => t.name.toLowerCase().includes(searchTerm.toLowerCase()));
+    }
+    
+    // Note: Sentiment and Location filtering on existing trends is limited 
+    // unless we had that data per trend. Currently filtering only by search.
+    return trends;
+  }, [overviewData.topTrends, searchTerm]);
+
+  const displayTotalTweets = useMemo(() => {
+    if (selectedSentiment === "all") return overviewData.totalTweets;
+    
+    const sentiment = overviewData.sentimentData.find(s => s.name.toLowerCase() === selectedSentiment);
+    return sentiment ? sentiment.value : 0;
+  }, [overviewData.totalTweets, overviewData.sentimentData, selectedSentiment]);
+
+  const displayTotalTweetsLabel = useMemo(() => {
+    return formatCompact(displayTotalTweets);
+  }, [displayTotalTweets]);
+
+  const displaySentimentData = useMemo(() => {
+    if (selectedSentiment === "all") return overviewData.sentimentData;
+    return overviewData.sentimentData.map(s => ({
+      ...s,
+      // Dim non-selected ones
+      opacity: s.name.toLowerCase() === selectedSentiment ? 1 : 0.3
+    }));
+  }, [overviewData.sentimentData, selectedSentiment]);
+
+  const displayAccuracyScore = useMemo(() => {
+    if (selectedSentiment === "all") return overviewData.accuracyScore;
+    if (selectedSentiment === "positive") return 100;
+    if (selectedSentiment === "negative") return 0;
+    return overviewData.accuracyScore;
+  }, [overviewData.accuracyScore, selectedSentiment]);
 
   const openSurgingTrendDetails = () => {
     const primaryTrend = overviewData.surgingTrends[0];
@@ -128,97 +218,15 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
   };
 
   return (
-    <main className="min-h-dvh bg-[#232427] p-0 sm:p-2">
-      <section className="mx-auto flex min-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none bg-[#f1f2f4] lg:flex-row sm:min-h-[calc(100dvh-16px)] sm:rounded-2xl">
-        <aside className="hidden w-[260px] shrink-0 bg-gradient-to-b from-[#00130f] via-[#003526] to-[#00120f] px-6 py-8 text-white lg:flex lg:flex-col">
-          <SiteLogo className="h-20 w-auto" width={300} height={100} />
-          <p className="mt-10 text-sm uppercase tracking-[0.22em] text-emerald-100/70">Menu</p>
+    <>
+      {overviewData.dataWarning ? (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {overviewData.dataWarning}
+        </div>
+      ) : null}
 
-          <nav className="mt-4 space-y-2 text-[18px]">
-            <a className="flex items-center gap-3 rounded-lg bg-white/10 px-3 py-2 text-white" href="/dashboard">
-              <ChartBarSquareIcon className="h-5 w-5" />
-              Overview
-            </a>
-            <a href="/dashboard/trend" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-emerald-50/90 transition hover:bg-white/8">
-              <GlobeAltIcon className="h-5 w-5" />
-              Trends
-            </a>
-            <a href="/dashboard/powerbi" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-emerald-50/90 transition hover:bg-white/8">
-              <ComputerDesktopIcon className="h-5 w-5" />
-              Power BI
-            </a>
-            <a href="/dashboard/search" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-emerald-50/90 transition hover:bg-white/8">
-              <MagnifyingGlassIcon className="h-5 w-5" />
-              Search
-            </a>
-            <a href="/dashboard/sentiment" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-emerald-50/90 transition hover:bg-white/8">
-              <ChartPieIcon className="h-5 w-5" />
-              Sentiment
-            </a>
-          </nav>
-
-          <div className="my-8 border-t border-emerald-100/20" />
-
-          <p className="text-sm uppercase tracking-[0.22em] text-emerald-100/70">General</p>
-          <nav className="mt-4 space-y-2 text-[18px]">
-            <a href="/dashboard/about" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-emerald-50/90 transition hover:bg-white/8">
-              <ClockIcon className="h-5 w-5" />
-              About
-            </a>
-            <a href="/dashboard/settings" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-emerald-50/90 transition hover:bg-white/8">
-              <Cog6ToothIcon className="h-5 w-5" />
-              Settings
-            </a>
-          </nav>
-
-          <div className="mt-auto border-t border-emerald-100/20 pt-5">
-            <p className="mb-2 text-xs uppercase tracking-[0.18em] text-emerald-100/70">Signed In</p>
-            <p className="text-sm text-white/90">{fullName}</p>
-            <button
-              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm transition hover:bg-white/20"
-              onClick={onLogout}
-              disabled={loadingLogout}
-            >
-              <ArrowRightStartOnRectangleIcon className="h-4 w-4" />
-              {loadingLogout ? "Signing out..." : "Sign out"}
-            </button>
-          </div>
-        </aside>
-
-        <section className="w-full p-3 sm:p-4 lg:p-6">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <nav className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-sm lg:hidden">
-              <a href="/dashboard" className="rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-slate-800">
-                Overview
-              </a>
-              <a href="/dashboard/trend" className="rounded-lg border border-slate-200 px-3 py-2 text-slate-700 transition hover:bg-slate-50">
-                Trends
-              </a>
-              <a href="/dashboard/powerbi" className="rounded-lg border border-slate-200 px-3 py-2 text-slate-700 transition hover:bg-slate-50">
-                Power BI
-              </a>
-              <a href="/dashboard/search" className="rounded-lg border border-slate-200 px-3 py-2 text-slate-700 transition hover:bg-slate-50">
-                Search
-              </a>
-              <a href="/dashboard/sentiment" className="rounded-lg border border-slate-200 px-3 py-2 text-slate-700 transition hover:bg-slate-50">
-                Sentiment
-              </a>
-              <a href="/dashboard/about" className="rounded-lg border border-slate-200 px-3 py-2 text-slate-700 transition hover:bg-slate-50">
-              About
-            </a>
-            <a href="/dashboard/settings" className="rounded-lg border border-slate-200 px-3 py-2 text-slate-700 transition hover:bg-slate-50">
-              Settings
-            </a>
-          </nav>
-          </div>
-
-          {overviewData.dataWarning ? (
-            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {overviewData.dataWarning}
-            </div>
-          ) : null}
-
-          <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
+      <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
+        {/* ... component content ... */}
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
               <div>
                 <h2 className="font-[var(--font-space-grotesk)] text-2xl font-semibold text-slate-900 sm:text-3xl">Dashboard</h2>
@@ -226,14 +234,61 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
               </div>
               <div className="flex w-full flex-col gap-2 xl:w-auto xl:flex-row xl:items-center">
                 <div className="flex items-center gap-2">
-                  <button className="rounded-full border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800">
-                    <GlobeAltIcon className="h-5 w-5" />
-                  </button>
-                  <button className="rounded-full border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800">
-                    <UserCircleIcon className="h-5 w-5" />
-                  </button>
+                  <div className="relative">
+                    <button 
+                      onClick={() => setShowGeoDropdown(!showGeoDropdown)}
+                      className={`rounded-full border p-2 shadow-sm transition ${
+                        currentLocation !== "all" 
+                          ? "border-emerald-500 bg-emerald-50 text-emerald-600" 
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800"
+                      }`}
+                    >
+                      <GlobeAltIcon className="h-5 w-5" title="Filter by Country (Frontend Only)" />
+                    </button>
+                    {showGeoDropdown && (
+                      <div className="absolute left-0 mt-2 z-[60] w-48 rounded-xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-black ring-opacity-5">
+                        <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Available Locations</p>
+                        <button 
+                          onClick={() => updateLocationFilter("all")}
+                          className={`flex w-full items-center px-3 py-2 text-sm rounded-lg ${currentLocation === "all" ? "bg-slate-100 font-medium" : "text-slate-700 hover:bg-slate-50"}`}
+                        >
+                          All Locations
+                        </button>
+                        {topCountries.map(loc => (
+                          <button 
+                            key={loc}
+                            onClick={() => updateLocationFilter(loc)}
+                            className={`flex w-full items-center px-3 py-2 text-sm rounded-lg ${currentLocation === loc ? "bg-emerald-50 text-emerald-700 font-medium" : "text-slate-700 hover:bg-slate-50"}`}
+                          >
+                            {loc}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 shadow-sm">
+                    <button 
+                      onClick={() => setSelectedSentiment(selectedSentiment === "positive" ? "all" : "positive")}
+                      className={`rounded-full p-1.5 transition ${selectedSentiment === "positive" ? "bg-emerald-500 text-white" : "text-slate-400 hover:text-emerald-500"}`}
+                    >
+                      <FaceSmileIcon className="h-5 w-5" title="Positive Only" />
+                    </button>
+                    <button 
+                      onClick={() => setSelectedSentiment(selectedSentiment === "neutral" ? "all" : "neutral")}
+                      className={`rounded-full p-1.5 transition ${selectedSentiment === "neutral" ? "bg-slate-500 text-white" : "text-slate-400 hover:text-slate-500"}`}
+                    >
+                      <FaceNeutralIcon className="h-5 w-5" title="Neutral Only" />
+                    </button>
+                    <button 
+                      onClick={() => setSelectedSentiment(selectedSentiment === "negative" ? "all" : "negative")}
+                      className={`rounded-full p-1.5 transition ${selectedSentiment === "negative" ? "bg-red-500 text-white" : "text-slate-400 hover:text-red-500"}`}
+                    >
+                      <FaceFrownIcon className="h-5 w-5" title="Negative Only" />
+                    </button>
+                  </div>
                 </div>
                 <div className="grid w-full grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white px-3 py-2 text-sm text-slate-700 shadow-sm sm:grid-cols-2 xl:flex xl:w-auto xl:flex-wrap xl:items-center xl:rounded-2xl">
+                  {/* ... date inputs ... */}
                   <input
                     type="date"
                     value={startDate}
@@ -263,9 +318,20 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
                     Clear
                   </button>
                 </div>
-                <div className="flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-500 shadow-sm sm:w-auto sm:justify-start">
+                <div className="flex w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-500 shadow-sm sm:w-auto focus-within:border-slate-400 transition-colors">
                   <MagnifyingGlassIcon className="h-4 w-4" />
-                  Search
+                  <input 
+                    type="text" 
+                    placeholder="Search trends..." 
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="bg-transparent outline-none w-full sm:w-32 text-slate-800"
+                  />
+                  {searchTerm && (
+                    <button onClick={() => setSearchTerm("")}>
+                      <XMarkIcon className="h-4 w-4 text-slate-400 hover:text-slate-600" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -290,42 +356,61 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
               </button>
             </article>
 
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
+            <article className="rounded-2xl flex flex-col justify-between border border-slate-200 bg-white p-5 xl:col-span-4">
               <p className="text-3xl font-semibold text-slate-800">Total Tweets</p>
-              <p className="mt-4 font-[var(--font-space-grotesk)] text-5xl font-semibold text-black sm:text-7xl">{overviewData.totalTweetsLabel}</p>
-              <p className="mt-2 text-sm text-slate-500">Across tracked trends and monitored phrases</p>
+              <p className="mt-4 font-[var(--font-space-grotesk)] text-5xl font-bold text-center text-black sm:text-8xl">{displayTotalTweetsLabel}</p>
+              <p className="mt-2 ml-auto text-sm text-slate-500">Across tracked trends and monitored phrases</p>
             </article>
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-2xl font-semibold text-slate-800">Tweets Sentiment</p>
-                <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-500">Total</span>
+                <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-500">
+                  {selectedSentiment === "all" ? "Total" : selectedSentiment.charAt(0).toUpperCase() + selectedSentiment.slice(1)}
+                </span>
               </div>
-              <SentimentDonutChart data={overviewData.sentimentData} />
-              <div className="mt-2 grid grid-cols-3 gap-2 text-xs text-slate-700">
-                {overviewData.sentimentData.map((item) => (
-                  <p key={item.name}><span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} /> {formatCompact(item.value)}</p>
-                ))}
-              </div>
+              <SentimentDonutChart 
+                data={displaySentimentData} 
+                centerLabel={selectedSentiment === "all" ? "Total" : selectedSentiment}
+                centerValue={displayTotalTweetsLabel}
+              />
             </article>
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
               <div className="mb-4 flex items-center justify-between">
                 <p className="text-2xl font-semibold text-slate-800">Top Trends</p>
-                <button className="rounded-full border border-slate-300 p-2 text-slate-500">
+                {/* <button className="rounded-full border border-slate-300 p-2 text-slate-500">
                   <ArrowDownTrayIcon className="h-4 w-4" />
-                </button>
+                </button> */}
               </div>
-              <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
-                {overviewData.topTrends.map((trend) => (
-                  <div key={trend.name} className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <div className="max-h-[360px] space-y-1 overflow-y-auto no-scrollbar pr-1">
+                {filteredTrends.map((trend) => (
+                  <div key={trend.name} className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 transition hover:bg-slate-50">
                     <div>
-                      <p className="text-sm font-semibold text-slate-800">{trend.name}</p>
+                      <p className="text-lg font-semibold text-slate-800">{trend.name}</p>
                       <p className="text-xs text-slate-500">{formatCompact(trend.tweets)} Tweets</p>
                     </div>
-                    <span className={`h-3 w-3 rounded-full ${levelColor[trend.level]}`} />
+                    {trend.sentiment && (trend.sentiment.positive > 0 || trend.sentiment.negative > 0 || trend.sentiment.neutral > 0) ? (
+                      <div className="flex items-center animate-in fade-in zoom-in duration-500">
+                        {(() => {
+                          const { positive, negative, neutral } = trend.sentiment;
+                          if (positive > negative && positive > neutral) {
+                            return <FaceSmileIcon className="h-6 w-6 text-emerald-500" title={`Dominant: Positive (P:${positive}, N:${negative}, Neu:${neutral})`} />;
+                          }
+                          if (negative > positive && negative > neutral) {
+                            return <FaceFrownIcon className="h-6 w-6 text-red-500" title={`Dominant: Negative (P:${positive}, N:${negative}, Neu:${neutral})`} />;
+                          }
+                          return <FaceNeutralIcon className="h-6 w-6 text-slate-400" title={`Dominant: Neutral (P:${positive}, N:${negative}, Neu:${neutral})`} />;
+                        })()}
+                      </div>
+                    ) : (
+                      <span className={`h-3 w-3 rounded-full ${levelColor[trend.level]}`} title={`${trend.level.charAt(0).toUpperCase() + trend.level.slice(1)} Risk`} />
+                    )}
                   </div>
                 ))}
+                {filteredTrends.length === 0 && (
+                  <p className="text-center py-8 text-xs text-slate-400 italic">No trends matching your filters.</p>
+                )}
               </div>
             </article>
 
@@ -341,7 +426,9 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-4">
               <p className="text-2xl font-semibold text-slate-800">Topic Clusters</p>
-              <TopicClusterChart data={overviewData.clusterData} />
+              <div className="flex h-full items-center justify-center">
+                <TopicClusterChart data={overviewData.clusterData} />
+              </div>
             </article>
 
             <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-8">
@@ -352,27 +439,49 @@ export function DashboardOverviewClient({ fullName, overviewData, selectedStartD
               <p className="mt-3 text-xs text-slate-500">Interactive map from user locations using OpenStreetMap tiles.</p>
             </article>
 
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-2">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium uppercase tracking-[0.2em] text-slate-500">Signal</p>
-                  <p className="mt-1 text-xs text-slate-500">Positive to negative sentiment ratio</p>
+            <aside className="flex flex-col gap-3 xl:col-span-4 h-full">
+              {/* Accuracy/Signal Card */}
+              <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col items-center justify-between flex-1 group">
+                <div className="flex w-full items-start justify-between">
+                  <p className="text-xl font-black uppercase tracking-widest text-slate-400">Signal Ratio</p>
+                  <span className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-black tracking-widest text-emerald-600 uppercase">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Live
+                  </span>
                 </div>
-                <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-700">Live</span>
-              </div>
-              <AccuracyGauge score={overviewData.accuracyScore} />
-              <p className="mt-1 text-sm font-medium text-slate-700">Current signal: {overviewData.accuracyScore}% positive</p>
-            </article>
+                
+                <div className="flex-1 w-full flex items-center justify-center overflow-visible min-h-[140px]">
+                  <AccuracyGauge score={displayAccuracyScore} />
+                </div>
+              </article>
 
-            <article className="rounded-2xl bg-gradient-to-br from-[#2f7f76] to-[#24645e] p-5 text-white xl:col-span-2">
-              <p className="text-sm uppercase tracking-[0.2em] text-emerald-100/90">Data Freshness</p>
-              <p className="mt-2 text-xl font-semibold">Last Data Scrape</p>
-              <p className="mt-4 font-[var(--font-space-grotesk)] text-2xl">{overviewData.lastScrapeLabel}</p>
-              <p className="mt-2 text-xs text-emerald-50/90">Source: live ingestion pipeline</p>
-            </article>
-          </div>
-        </section>
-      </section>
-    </main>
+              {/* Data Freshness Card */}
+              <article className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 text-white shadow-xl border border-slate-700 flex-1 flex flex-col justify-between">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400/80">Freshness</p>
+                  <h3 className="mt-1 text-lg font-extrabold tracking-tight">System Status</h3>
+                </div>
+                
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 border border-emerald-500/30">
+                    <ClockIcon className="h-5 w-5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-1 text-xs">Last Scrape</p>
+                    <p className="font-[var(--font-space-grotesk)] text-xl font-black text-white leading-tight">
+                      {overviewData.lastScrapeLabel}
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="mt-2 border-t border-slate-700/50 pt-2">
+                  <p className="text-[9px] font-medium text-slate-500 italic">
+                    Source: <span className="text-emerald-400 font-bold">VeriTrace Core</span>
+                  </p>
+                </div>
+              </article>
+            </aside>
+      </div>
+    </>
   );
 }
