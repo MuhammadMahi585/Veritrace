@@ -21,7 +21,7 @@ export async function PUT(request: Request, context: any) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 403 });
     }
 
-    const id = context.params.id;
+    const { id } = await context.params;
     const body = await request.json();
     const { role } = body;
 
@@ -53,7 +53,7 @@ export async function DELETE(request: Request, context: any) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 403 });
     }
 
-    const id = context.params.id;
+    const { id } = await context.params;
     const deletedUser = await User.findByIdAndDelete(id);
 
     if (!deletedUser) {

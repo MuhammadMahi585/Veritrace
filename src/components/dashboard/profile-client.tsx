@@ -2,7 +2,10 @@
 
 import { useState, useEffect } from "react";
 import axiosInstance from "@/api/axiosInstance";
-import axios from "axios"; // Keeping for type definitions if needed, but using axiosInstance for calls
+import { useDispatch, useSelector } from "react-redux";
+import { AppDispatch } from "@/store/store";
+import { logoutUser, updateMobileNavStyle } from "@/store/slices/authSlice";
+import { useRouter } from "next/navigation";
 import {
   UserIcon,
   PhotoIcon,
@@ -13,17 +16,21 @@ import {
   ArrowLeftIcon,
   CheckCircleIcon,
   ExclamationCircleIcon,
+  ComputerDesktopIcon,
+  Bars3Icon,
+  ArrowRightOnRectangleIcon,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { DashboardSidebar, DashboardMobileNav } from "@/components/dashboard/dashboard-sidebar";
 
 type Props = {
   fullName: string;
-  role: string;
   email: string;
 };
 
-export function ProfileClient({ fullName, role, email }: Props) {
+export function ProfileClient({ fullName, email }: Props) {
+  const dispatch = useDispatch<AppDispatch>();
+  const { role } = useSelector((state: any) => state.auth);
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -35,6 +42,7 @@ export function ProfileClient({ fullName, role, email }: Props) {
     organisation: "",
     address: "",
     pfpUrl: "",
+    mobileNavStyle: "hamburger",
   });
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -55,6 +63,7 @@ export function ProfileClient({ fullName, role, email }: Props) {
           organisation: res.data.organisation || "",
           address: res.data.address || "",
           pfpUrl: res.data.pfpUrl || "",
+          mobileNavStyle: res.data.mobileNavStyle || "hamburger",
         });
         setPreviewUrl(res.data.pfpUrl || "");
       }
@@ -68,6 +77,11 @@ export function ProfileClient({ fullName, role, email }: Props) {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      // Limit to 2MB
+      if (file.size > 2 * 1024 * 1024) {
+        alert("Image size should be less than 2MB");
+        return;
+      }
       setSelectedFile(file);
       setPreviewUrl(URL.createObjectURL(file));
     }
@@ -108,6 +122,9 @@ export function ProfileClient({ fullName, role, email }: Props) {
         { ...formData, pfpUrl: finalPfpUrl }
       );
 
+      // Instant update for navigation style in Redux
+      dispatch(updateMobileNavStyle(formData.mobileNavStyle));
+
       setSuccess("Profile updated successfully!");
       setFormData(prev => ({ ...prev, pfpUrl: finalPfpUrl }));
       setSelectedFile(null);
@@ -118,26 +135,34 @@ export function ProfileClient({ fullName, role, email }: Props) {
     }
   };
 
+  const handleLogout = async () => {
+    if (window.confirm("Are you sure you want to sign out?")) {
+      await dispatch(logoutUser());
+      router.push("/login");
+    }
+  };
+
   return (
-    <main className="min-h-dvh bg-[#232427] p-0 sm:p-2">
-      <section className="mx-auto flex min-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none bg-[#f1f2f4] lg:flex-row lg:h-[calc(100dvh-16px)] sm:min-h-[calc(100dvh-16px)] sm:rounded-2xl">
-        <DashboardSidebar fullName={fullName} role={role} />
-
-        <section className="w-full p-3 sm:p-4 lg:p-6 overflow-y-auto">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm lg:hidden">
-            <DashboardMobileNav role={role} />
-          </div>
-
-          <header className="fade-slide rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4 mb-6">
+    <>
+      <header className="fade-slide rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4 mb-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-xs uppercase tracking-[0.2em] text-slate-500">User Profile</p>
                 <h2 className="font-[var(--font-space-grotesk)] text-2xl font-semibold text-slate-900 sm:text-3xl">Manage Account</h2>
               </div>
-              <Link href="/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
-                <ArrowLeftIcon className="h-4 w-4" />
-                Back to Overview
-              </Link>
+              <div className="flex items-center gap-2">
+                <Link href="/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
+                  <ArrowLeftIcon className="h-4 w-4" />
+                  Back
+                </Link>
+                <button 
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100"
+                >
+                  <ArrowRightOnRectangleIcon className="h-4 w-4" />
+                  Sign Out
+                </button>
+              </div>
             </div>
           </header>
 
@@ -247,6 +272,47 @@ export function ProfileClient({ fullName, role, email }: Props) {
                 </div>
               </div>
 
+              {/* Mobile Only: Navigation Preference */}
+              <div className="fade-slide delay-4 mt-8 pt-6 border-t border-slate-100 lg:hidden">
+                <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                  <ComputerDesktopIcon className="h-4 w-4 text-emerald-600" />
+                  Mobile Navigation Style
+                </h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, mobileNavStyle: "hamburger" as any })}
+                    className={`flex flex-col items-center gap-2 rounded-xl border p-4 transition-all ${
+                      formData.mobileNavStyle === "hamburger"
+                        ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <Bars3Icon className="h-6 w-6 text-slate-600" />
+                    <span className={`text-xs font-semibold ${formData.mobileNavStyle === "hamburger" ? "text-emerald-700" : "text-slate-500"}`}>Hamburger</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, mobileNavStyle: "horizontal" as any })}
+                    className={`flex flex-col items-center gap-2 rounded-xl border p-4 transition-all ${
+                      formData.mobileNavStyle === "horizontal"
+                        ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex gap-0.5">
+                      <div className="h-1.5 w-3 rounded-sm bg-slate-400" />
+                      <div className="h-1.5 w-3 rounded-sm bg-slate-400" />
+                      <div className="h-1.5 w-3 rounded-sm bg-slate-400" />
+                    </div>
+                    <span className={`text-xs font-semibold ${formData.mobileNavStyle === "horizontal" ? "text-emerald-700" : "text-slate-500"}`}>Horizontal</span>
+                  </button>
+                </div>
+                <p className="mt-3 text-[10px] text-slate-400 leading-relaxed">
+                  Choose how the navigation tabs appear on your phone and tablet. Hamburger uses a menu, Horizontal shows tabs in a row.
+                </p>
+              </div>
+
               <div className="fade-slide delay-4 mt-10 flex items-center justify-between border-t border-slate-100 pt-8">
                 <p className="text-xs text-slate-400">
                   Last updated: {new Date().toLocaleDateString()}
@@ -261,8 +327,6 @@ export function ProfileClient({ fullName, role, email }: Props) {
               </div>
             </form>
           </article>
-        </section>
-      </section>
-    </main>
+    </>
   );
 }

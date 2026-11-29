@@ -25,14 +25,11 @@ import {
   Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { DashboardSidebar, DashboardMobileNav } from "@/components/dashboard/dashboard-sidebar";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ClusterPageData } from "@/lib/dashboard-cluster-data";
 
 type Props = {
-  fullName: string;
-  role: string;
   clusterData: ClusterPageData;
 };
 
@@ -48,7 +45,7 @@ function formatCompact(n: number) {
 
 const clusterPalette = ["#2f7f76", "#9acb3f", "#f59e0b", "#38bdf8", "#6366f1", "#ef4444", "#14b8a6"];
 
-export function DashboardClusterClient({ fullName, role, clusterData }: Props) {
+export function DashboardClusterClient({ clusterData }: Props) {
   const router = useRouter();
   const [chartsReady, setChartsReady] = useState(false);
   const [startDate, setStartDate] = useState(clusterData.selectedStartDate);
@@ -167,22 +164,14 @@ export function DashboardClusterClient({ fullName, role, clusterData }: Props) {
   }, []);
 
   return (
-    <main className="min-h-dvh bg-[#232427] p-0 sm:p-2">
-      <section className="mx-auto flex min-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none bg-[#f1f2f4] lg:flex-row lg:h-[calc(100dvh-16px)] sm:min-h-[calc(100dvh-16px)] sm:rounded-2xl">
-        <DashboardSidebar fullName={fullName} role={role} />
+    <>
+      {clusterData.warning ? (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {clusterData.warning}
+        </div>
+      ) : null}
 
-        <section className="w-full p-3 sm:p-4 lg:p-6 overflow-y-auto">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm lg:hidden">
-            <DashboardMobileNav role={role} />
-          </div>
-
-          {clusterData.warning ? (
-            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {clusterData.warning}
-            </div>
-          ) : null}
-
-          <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
+      <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
             <h2 className="font-[var(--font-space-grotesk)] text-2xl font-semibold text-slate-900 sm:text-3xl">Cluster Analysis</h2>
             <p className="text-sm text-slate-500">Clusters filtered by selected dates and optional trend</p>
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
@@ -370,9 +359,7 @@ export function DashboardClusterClient({ fullName, role, clusterData }: Props) {
                 ) : null}
               </div>
             </article>
-          </div>
-        </section>
-      </section>
-    </main>
+      </div>
+    </>
   );
 }

@@ -2,14 +2,10 @@
 
 import { useEffect, useState } from "react";
 import axios from "axios";
-import { DashboardSidebar, DashboardMobileNav } from "@/components/dashboard/dashboard-sidebar";
 import { AdminAddUserForm } from "@/components/dashboard/admin-add-user-form";
 import { MagnifyingGlassIcon, ChevronLeftIcon, ChevronRightIcon, ArrowDownIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 
-type Props = {
-  fullName: string;
-  role: string;
-};
+type Props = {};
 
 type UserData = {
   _id: string;
@@ -19,7 +15,7 @@ type UserData = {
   createdAt: string;
 };
 
-export function AdminUsersClient({ fullName, role }: Props) {
+export function AdminUsersClient({}: Props) {
   const [users, setUsers] = useState<UserData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -97,14 +93,8 @@ export function AdminUsersClient({ fullName, role }: Props) {
   }, [searchQuery, roleFilter]);
 
   return (
-    <main className="min-h-dvh bg-[#232427] p-0 sm:p-2">
-      <section className="mx-auto flex min-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none bg-[#f1f2f4] lg:flex-row lg:h-[calc(100dvh-16px)] sm:min-h-[calc(100dvh-16px)] sm:rounded-2xl">
-        <DashboardSidebar fullName={fullName} role={role} />
-
-        <section className="w-full p-3 sm:p-4 lg:p-6 overflow-y-auto">
-          <DashboardMobileNav role={role} />
-
-          <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4 mb-4">
+    <>
+      <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4 mb-4">
             <h2 className="font-[var(--font-space-grotesk)] text-2xl font-semibold text-slate-900 sm:text-3xl">Manage Users</h2>
             <p className="text-sm text-slate-500">System user directory and role management</p>
           </header>
@@ -240,10 +230,6 @@ export function AdminUsersClient({ fullName, role }: Props) {
               </div>
             )}
           </article>
-
-           
-        </section>
-      </section>
-    </main>
+    </>
   );
 }

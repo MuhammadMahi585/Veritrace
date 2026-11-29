@@ -14,12 +14,8 @@ import {
   CircleStackIcon,
 } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { DashboardSidebar, DashboardMobileNav } from "@/components/dashboard/dashboard-sidebar";
 
-type Props = {
-  fullName: string;
-  role: string;
-};
+type Props = {};
 
 const sqlDateFormats = [
   "style 126: yyyy-mm-ddThh:mi:ss",
@@ -30,18 +26,10 @@ const sqlDateFormats = [
   "style 112: yyyymmdd",
 ];
 
-export function DashboardSettingsClient({ fullName, role }: Props) {
+export function DashboardSettingsClient({}: Props) {
   return (
-    <main className="min-h-dvh bg-[#232427] p-0 sm:p-2">
-      <section className="mx-auto flex min-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none bg-[#f1f2f4] lg:flex-row lg:h-[calc(100dvh-16px)] sm:min-h-[calc(100dvh-16px)] sm:rounded-2xl">
-        <DashboardSidebar fullName={fullName} role={role} />
-
-        <section className="w-full p-3 sm:p-4 lg:p-6 overflow-y-auto">
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm lg:hidden">
-            <DashboardMobileNav role={role} />
-          </div>
-
-          <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
+    <>
+      <header className="rounded-xl border border-slate-200 bg-white px-3 py-3 sm:px-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-xs uppercase tracking-[0.2em] text-slate-500">System Settings</p>
@@ -99,8 +87,6 @@ export function DashboardSettingsClient({ fullName, role }: Props) {
               </p>
             </article>
           </div>
-        </section>
-      </section>
-    </main>
+    </>
   );
 }

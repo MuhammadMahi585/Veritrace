@@ -1,209 +1,157 @@
-# VeriTrace Web
+# 🌟 VERITRACE (Verification + Traceability)
 
-VeriTrace Web is a Next.js analytics dashboard for monitoring social trend activity from SQL Server datasets.
+[![Deployment](https://img.shields.io/badge/Deployment-Live%20Link-success)]() <!-- [Insert Deployment URL Here] -->
+[![Next.js](https://img.shields.io/badge/Next.js-16.2.1-black)](https://nextjs.org/)
+[![Azure](https://img.shields.io/badge/Microsoft_Azure-Cloud-blue)](https://azure.microsoft.com/)
+[![SQL Server](https://img.shields.io/badge/SQL_Server-Database-red)](https://www.microsoft.com/en-us/sql-server/)
 
-It includes:
+> **VERITRACE** is a comprehensive, cloud-based full-stack platform designed to collect, process, analyze, and visualize social media data. Its primary goal is to **detect misinformation** and analyze how information propagates (diffusion) across social networks.
 
-- Secure login with SQL-backed admin users
-- Multi-page analytics dashboard (Overview, Trend, Cluster, Search, Power BI, About, Settings)
-- SQL-driven filtering by dates, trend names, keywords, and user screen names
-- Visual reporting with charts and ranked user/tweet tables
+---
 
-## Table of Contents
+## 🌐 Deployment
 
-- Project Overview
-- Tech Stack
-- Project Structure
-- Environment Configuration
-- Database Setup
-- Installation and Run
-- Available Scripts
-- Authentication Flow
-- Dashboard Pages
-- API Endpoints
-- Data Sources and Query Notes
-- Troubleshooting
-- Deployment Notes
+**Live Application:** veritrace-5j68.vercel.ap
 
-## Project Overview
+---
 
-This project focuses on misinformation/trend intelligence with a structured dashboard experience:
+## 📸 Screenshots
 
-- Overview page for high-level KPIs and visual summaries
-- Trend page for time-window trend analytics and timeline/tree analysis
-- Cluster page for cluster distribution analytics
-- Search page for user-centric analytics, tweet feed, and most active users ranking
-- Power BI page for embedded executive reporting
+### Overview Dashboard
+<p align="center">
+  <img src="./screenshots/Overview.png" alt="Overview Dashboard" width="800"/>
+</p>
 
-## Tech Stack
+### Deep Trend Analysis View
+<p align="center">
+  <img src="./screenshots/Diffusion.png" alt="Trends Diffusion" width="800"/>
+</p>
 
-- Next.js 16 (App Router)
-- React 19
-- TypeScript
-- Tailwind CSS 4
-- Recharts
-- SQL Server via `mssql`
-- Validation: `zod`
-- Password hashing: `bcryptjs`
-- Session/JWT: `jose`
+### Interactive Clustered Discussions
+<p align="center">
+  <img src="./screenshots/Cluster.png" alt="Clusters" width="800"/>
+</p>
 
-## Project Structure
+---
 
-Key directories:
+## 🚀 The Core Problem
 
-- `src/app` : App Router pages and API routes
-- `src/components/dashboard` : Dashboard UI views
-- `src/lib` : SQL/data access, types, auth/session helpers
-- `scripts` : Utility scripts (example: admin seeding)
-- `sql` : SQL schema/setup scripts
-- `public` : Static assets (logo and images)
+Social media platforms are catalysts for the rapid spread of misinformation. While existing solutions often focus on single aspects such as detecting misinformation, visualizing trends, or analyzing diffusion in isolation, VERITRACE bridges the gap. 
 
-## Environment Configuration
+**There is NO unified system that combines:**
+1. Misinformation detection.
+2. Information diffusion analysis.
+3. Interactive visualization.
 
-1. Copy `.env.example` to `.env.local`
-2. Update values for your SQL Server and JWT secret
+**VERITRACE solves this.** By providing a scalable, intelligent platform, it detects misinformation, dynamically tracks how it spreads, and visualizes those insights clearly.
 
-Required variables:
+---
 
-- `DB_SERVER`
-- `DB_PORT`
-- `DB_USER`
-- `DB_PASSWORD`
-- `DB_NAME`
-- `DB_ENCRYPT`
-- `DB_TRUST_SERVER_CERTIFICATE`
-- `JWT_SECRET`
+## 🏗️ System Architecture
 
-## Database Setup
+VERITRACE is built on a highly scalable cloud architecture, integrating machine learning into a real-time data pipeline.
 
-### 1) Create Login Table
+### 1. Data Collection Layer
+- Fetches real-time tweet data via a **Twitter API (API Hub)**.
+- Collects raw tweet text, user profiles, timestamps, and deep engagement metrics.
 
-Run:
+### 2. Data Storage Layer
+- Raw and processed data are securely stored in **Microsoft SQL Server**.
+- The database is fully hosted and managed on **Microsoft Azure Cloud**.
 
-- `sql/001_create_admin_login_table.sql`
+### 3. Processing Layer (Azure VM)
+A dedicated Azure Virtual Machine runs powerful extraction scripts:
+- **Sentiment Analysis:** Utilizes the pre-trained Cardiff NLP Twitter model.
+- **Misinformation Classification:** Powered by a custom-built model.
+- **Clustering:** Groups tweets efficiently to discover emerging trends and topics.
 
-This creates:
+### 4. Diffusion Modeling
+- Tracks propagation patterns over continuous time periods.
+- Analyzes network spread topology: who is sharing the information and how fast it travels.
 
-- `dbo.AdminLogin`
+### 5. Frontend & Visualization
+- **Next.js 16**: Drives the high-performance, dynamic user interface.
+- **Power BI Integration**: Renders deep, interactive dashboards and visual analytics.
 
-### 2) Seed Default Admin Users (Optional)
+---
 
-```bash
-npm run seed:admins
-```
+## ✨ Core Features
 
-Default users from script:
+### 📊 Comprehensive Dashboard
+- **Total Tweets Count** and data intake monitoring.
+- **Misinformation Ratio:** Clear representation of real information versus misinformation.
+- **Sentiment Distribution:** Aggregated overall sentiment (Positive, Negative, Neutral).
+- **Trending Topics & Clustered Discussions.**
 
-- `admin_primary` / `Admin@12345`
-- `admin_security` / `Admin@54321`
+### 📈 Deep Trend Analysis
+- **Micro-level View:** Dive deep into fully isolated trends based on specific topics.
+- **Sentiment Breakdown:** Detailed per-topic sentiment tracking.
+- **Diffusion Timeline:** Step-by-step visualization of how a topic spread across the user network.
+- **Misinformation Confidence Classification.**
 
-You can modify values in:
+### 🔍 Search & Filtering Engine
+- Quickly search existing data by specific keywords.
+- Dynamic filtering capabilities by:
+  - Date & time range
+  - Sentiment bounds (Positive, Negative, Neutral)
+  - Specific trend / topic
 
-- `scripts/seed-admins.mjs`
+---
 
-## Installation and Run
+## 👥 User Roles & Access
 
-```bash
-npm install
-npm run dev
-```
+VERITRACE features a tailored Role-Based Access Control (RBAC) system:
 
-App URL:
+| Role | Capabilities |
+|------|--------------|
+| **General User** | View dashboards, explore trends, utilize search filters. (Read-only access) |
+| **Admin** | Full system control. Manage users/roles, adjust API scraping parameters limits, and monitor infrastructure usage. |
 
-- `http://localhost:3000`
+---
 
-If port 3000 is occupied, Next.js will automatically use the next available port.
+## 🧠 Machine Learning Engine
 
-## Available Scripts
+VERITRACE relies on a robust combination of NLP, clustering, and behavioral modeling:
 
-- `npm run dev` : Start development server
-- `npm run build` : Build production bundle
-- `npm run start` : Run production server
-- `npm run lint` : Run ESLint
-- `npm run seed:admins` : Seed/update admin credentials
+1. **Sentiment Analysis:** Handled by the highly accurate **Cardiff NLP Twitter** model.
+2. **Misinformation Classification:** A custom model that provides initial auto-classification. It constantly improves via **Analyst feedback (Human-in-the-loop Reinforcement Learning)**.
+3. **Clustering:** Unsupervised learning to proactively group overlapping tweets into singular, contextually connected "trends".
+4. **Diffusion Analysis:** Advanced network analysis to track propagation flow across nodes (users).
 
-## Authentication Flow
+---
 
-- Login form sends credentials to `POST /api/auth/login`
-- Credentials are validated against `dbo.AdminLogin`
-- Password check uses `bcryptjs`
-- On success, a signed session token is issued via HTTP-only cookie
-- Protected dashboard pages validate session through server-side logic
+## 💡 Key Innovations
 
-Logout:
+- **Unified Pipeline:** Seamless integration of detection + diffusion + advanced visualization in **ONE** platform.
+- **Real-Time Cloud Analytics:** Entirely hosted on a resilient cloud infrastructure capable of processing streaming patterns.
+- **Adaptive Learning:** The ML classification engine adapts and learns continuously from designated Analyst overrides.
+- **Targeted Insights:** Allows tracking down not only "if" an event is fake, but "how" it was spread.
 
-- `POST /api/auth/logout`
+---
 
-## Dashboard Pages
+## ⚠️ Limitations & Considerations
 
-- `/dashboard` : Overview KPIs, trends, heat map, last scrape date
-- `/dashboard/trend` : Trend-focused analytics and activity views
-- `/dashboard/cluster` : Cluster distribution and counts
-- `/dashboard/search` : User intelligence search, tweet feed, user ranking
-- `/dashboard/powerbi` : Embedded Power BI report
-- `/dashboard/about` : Platform details
-- `/dashboard/settings` : System/data configuration notes
+While highly scalable, VERITRACE is bound by the following considerations:
+- **API Dependencies:** Data ingestion ceilings and real-time freshness are restricted by Twitter/X API rate limits.
+- **Model Bias/Accuracy:** Initial classification accuracy heavily hinges on foundational model training data.
+- **Compute Scalability:** Real-time processing speed and diffusion tracking in the Pipeline Layer are tied natively to the allocated Azure VM capacity resources.
 
-## API Endpoints
+---
 
-- `POST /api/auth/login`
-- `POST /api/auth/logout`
+## 🛠️ Getting Started (Local Development)
 
-## Data Sources and Query Notes
+To run the Next.js frontend locally:
 
-Main tables used by dashboard queries include:
+1. Clone the repository and navigate into the project directory.
+2. Install necessary node modules:
+   ```bash
+   npm install
+   ```
+3. Create a local `.env.local` or `.env` file (refer to the environment setup standards for Database strings, Auth secrets, etc.).
+4. Run the development server:
+   ```bash
+   npm run dev
+   ```
+5. Open [http://localhost:3000](http://localhost:3000) in your browser to view the application.
 
-- `TwitterTrendTweets_All`
-- `tweet_clustering_results`
-- `TwitterUsers`
-
-Important behavior:
-
-- Date parsing uses resilient SQL conversion with multiple formats
-- Filters are applied at SQL layer for performance and consistency
-- Search page supports trend/date/keyword filters and user ranking by tweet volume
-
-## Troubleshooting
-
-### Turbopack runtime errors (dev/build)
-
-Common cause: low disk space.
-
-Steps:
-
-1. Ensure sufficient free space on drive (at least several GB recommended)
-2. Clear Next cache:
-
-```bash
-rm -rf .next
-```
-
-For PowerShell:
-
-```powershell
-if (Test-Path .next) { Remove-Item -Recurse -Force .next }
-```
-
-3. Restart dev server:
-
-```bash
-npm run dev
-```
-
-### SQL connection errors
-
-- Verify `.env.local` values
-- Confirm SQL Server accessibility and credentials
-- Check encryption/trust certificate flags for your environment
-
-## Deployment Notes
-
-- Set production environment variables securely
-- Run `npm run build` before deployment
-- Ensure SQL connectivity from deployment environment
-- Keep `JWT_SECRET` strong and private
-
-## License
-
-This repository currently has no explicit open-source license declared.
-hmmm
+*Data collection and processing layers require the Azure SQL Server database and the Azure VM Python backend to be provisioned and highly available.*

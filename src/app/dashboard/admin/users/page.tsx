@@ -14,5 +14,5 @@ export default async function AdminUsersPage() {
     redirect("/dashboard");
   }
 
-  return <AdminUsersClient fullName={session.fullName} role={session.role} />;
+  return <AdminUsersClient />;
 }

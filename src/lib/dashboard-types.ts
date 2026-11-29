@@ -17,10 +17,22 @@ export type ClusterPoint = {
   name: string;
 };
 
+export type TopTrendSentiment = {
+  positive: number;
+  negative: number;
+  neutral: number;
+};
+
 export type TopTrend = {
   name: string;
   tweets: number;
   level: "verified" | "neutral" | "high";
+  sentiment: TopTrendSentiment;
+  misinfoData?: {
+    info: number;
+    misinfo: number;
+  };
+  location?: string;
 };
 
 export type HeatMapPoint = {
@@ -40,7 +52,7 @@ export type OverviewData = {
   clusterData: ClusterPoint[];
   heatMapData: HeatMapPoint[];
   topTrends: TopTrend[];
-  accuracyScore: number;
+  confidenceScore: number;
   dataWarning: string | null;
 };
 

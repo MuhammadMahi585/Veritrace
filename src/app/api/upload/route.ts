@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeFile, mkdir } from "fs/promises";
-import path from "path";
 import { getTokensFromRequest, verifyAccessToken, verifyRefreshToken } from "@/server/utils/authUtils";
 
 const getAuthUser = async (request: Request) => {
@@ -28,23 +26,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "No file uploaded" }, { status: 400 });
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const fileName = `${Date.now()}-${file.name.replace(/\s+/g, "-")}`;
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
+    // Convert file to Base64 data URL
+    const buffer = await file.arrayBuffer();
+    const base64String = Buffer.from(buffer).toString("base64");
+    const fileType = file.type || "image/png";
+    const base64Url = `data:${fileType};base64,${base64String}`;
 
-    // Ensure the directory exists
-    try {
-      await mkdir(uploadDir, { recursive: true });
-    } catch (e) {
-      // Directory likely exists
-    }
-
-    const filePath = path.join(uploadDir, fileName);
-    await writeFile(filePath, buffer);
-
-    const fileUrl = `/uploads/${fileName}`;
-
-    return NextResponse.json({ link: fileUrl });
+    return NextResponse.json({ link: base64Url });
   } catch (error: any) {
     return NextResponse.json({ message: "Server error", error: error.message }, { status: 500 });
   }

@@ -9,5 +9,5 @@ export default async function ProfilePage() {
     redirect("/");
   }
 
-  return <ProfileClient fullName={session.fullName} role={session.role} email={session.email} />;
+  return <ProfileClient fullName={session.fullName} email={session.email} />;
 }

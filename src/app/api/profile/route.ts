@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { pfpUrl, bio, birthdate, organisation, address } = body;
+    const { pfpUrl, bio, birthdate, organisation, address, mobileNavStyle } = body;
 
     await connectMongo();
     
@@ -51,6 +51,7 @@ export async function POST(request: Request) {
       bio: bio || "",
       organisation: organisation || "",
       address: address || "",
+      mobileNavStyle: mobileNavStyle || "hamburger",
     };
 
     if (birthdate) {
