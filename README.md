@@ -11,7 +11,24 @@
 
 ## 🌐 Deployment
 
-**Live Application:** veritrace-5j68.vercel.ap
+**Live Application:** [veritrace-5j68.vercel.app](https://veritrace-5j68.vercel.app)
+
+> [!WARNING]
+> **The Azure VM is currently down.** It was shut down after the FYP evaluation to avoid ongoing cloud costs. While it is offline, new tweets are not collected or processed, and the live dashboard may not load data. See the [explainer video](#-explainer-video) and [screenshots](#-screenshots) for the platform in action.
+
+---
+
+## 🎬 Explainer Video
+
+A 1:42 walkthrough: one rumour is followed from its first post to the account behind it, covering how VeriTrace flags it, groups it into narratives, measures its growth, and traces where it spreads.
+
+<p align="center">
+  <a href="./screenshots/VeriTrace-Explainer.mp4">
+    <img src="./screenshots/VeriTrace-Explainer.jpg" alt="VeriTrace explainer video (click to play)" width="800"/>
+  </a>
+</p>
+
+<p align="center"><em>Click the image to play. The tweet and accounts in the video are fictional, for privacy.</em></p>
 
 ---
 
@@ -62,7 +79,7 @@ VERITRACE is built on a highly scalable cloud architecture, integrating machine 
 ### 3. Processing Layer (Azure VM)
 A dedicated Azure Virtual Machine runs powerful extraction scripts:
 - **Sentiment Analysis:** Utilizes the pre-trained Cardiff NLP Twitter model.
-- **Misinformation Classification:** Powered by a custom-built model.
+- **Misinformation Classification:** A fine-tuned multilingual BERT combined with a random forest (see [Machine Learning Engine](#-machine-learning-engine)).
 - **Clustering:** Groups tweets efficiently to discover emerging trends and topics.
 
 ### 4. Diffusion Modeling
@@ -70,8 +87,10 @@ A dedicated Azure Virtual Machine runs powerful extraction scripts:
 - Analyzes network spread topology: who is sharing the information and how fast it travels.
 
 ### 5. Frontend & Visualization
-- **Next.js 16**: Drives the high-performance, dynamic user interface.
+- **Next.js 16 + React 19**: Drives the high-performance, dynamic user interface.
+- **Recharts, Leaflet & GSAP**: Charts, geographic propagation maps and animation.
 - **Power BI Integration**: Renders deep, interactive dashboards and visual analytics.
+- **MongoDB**: Stores user accounts and profiles for authentication.
 
 ---
 
@@ -114,7 +133,11 @@ VERITRACE features a tailored Role-Based Access Control (RBAC) system:
 VERITRACE relies on a robust combination of NLP, clustering, and behavioral modeling:
 
 1. **Sentiment Analysis:** Handled by the highly accurate **Cardiff NLP Twitter** model.
-2. **Misinformation Classification:** A custom model that provides initial auto-classification. It constantly improves via **Analyst feedback (Human-in-the-loop Reinforcement Learning)**.
+2. **Misinformation Classification:** A two-stage engine.
+   - **Cleaning & tokenizing:** links, @mentions and `#` signs are stripped, then each tweet is split into up to 128 tokens.
+   - **Multilingual BERT** (`bert-base-multilingual-cased`, fine-tuned on **WELFake + PHEME**) reads the wording for cues typical of misinformation, such as hype and urgency. Its score is calibrated with logistic regression.
+   - **Random forest** combines that text score with features of the posting account (followers, following, verified) and of how the tweet spreads (retweets, engagement, thread size and depth, burst ratio).
+   - Output: a label, a probability and a confidence level (High ≥ 0.75, Medium ≥ 0.55, otherwise Low).
 3. **Clustering:** Unsupervised learning to proactively group overlapping tweets into singular, contextually connected "trends".
 4. **Diffusion Analysis:** Advanced network analysis to track propagation flow across nodes (users).
 
@@ -155,3 +178,14 @@ To run the Next.js frontend locally:
 5. Open [http://localhost:3000](http://localhost:3000) in your browser to view the application.
 
 *Data collection and processing layers require the Azure SQL Server database and the Azure VM Python backend to be provisioned and highly available.*
+
+---
+
+## 👨‍💻 Team
+
+Final Year Project, **NUST**
+
+- Abdul Hannan Amir
+- Muhammad Areeb
+- Muhammad Asim Umar
+- Muhammad Mahi Mahesser
